@@ -1,0 +1,45 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data (raw API responses, derived artifacts, gold labels, exports) — root only,
+# so the package's own src/fearindex/data/ code is NOT ignored
+/data/
+
+/*.pdf
+
+# Model weights and caches
+models/
+*.gguf
+*.safetensors
+*.bin
+.cache/
+hf_cache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+logs/
+*.log

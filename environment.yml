@@ -1,0 +1,10 @@
+name: fearindex
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  # Everything else is installed with pip from pyproject.toml.
+  # PyTorch is installed separately (CUDA 11.8 build, see README) because the
+  # GTX 1050 Ti driver (457.x) only supports CUDA 11.x.

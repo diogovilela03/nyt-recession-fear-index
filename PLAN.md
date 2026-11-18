@@ -1,0 +1,355 @@
+# PLAN — US Recession-Fear Index from Financial News
+
+Status: **Approved 2026-11-18 · Revision 2 (2026-11-18): licensing constraints** · Owner: Diogo Vilela
+
+> **Revision 1.** Phase 0 probes showed Alpha Vantage `NEWS_SENTIMENT` is premium-only and the
+> free NewsAPI plan reaches back only 30 days (see `docs/PROBES.md`). The index now comes from
+> the **NYT Archive API**. History extends to **2015-01 → 2026-10**.
+>
+> **Revision 2.** Reading the API terms (see `docs/PROBES.md`, terms gate):
+> - **Guardian dropped.** Its terms forbid ML use and text/data mining (including sentiment
+>   analysis) on the developer key, and require deleting all content within 24 hours.
+> - **Distillation dropped.** NYT terms forbid using their content to train an ML system, so
+>   no student model is trained on NYT text. Model E scores articles directly in a two-stage
+>   pipeline (D screens, E scores). No fine-tuning bonus.
+> - **No NYT content leaves this machine.** NYT terms forbid giving cached datasets containing
+>   their content to anyone, so raw data, article text and gold-set text are never published.
+> - **Second source = GDELT + EPU** (headline counts and tone, no article text used for ML).
+
+A reproducible, open-source pipeline that scores US financial news for *recession fear*, builds a
+"continuous" daily index, compares FinBERT against theme-specific open models on a hand-labelled
+gold set, tests predictive power for returns and volatility, and backtests pre-registered
+strategies. Frozen historical study; results later published on a Flask/PythonAnywhere portfolio
+site (separate repo, out of scope here).
+
+---
+
+## 1. Decisions (from the interview)
+
+### 1.1 Purpose and audience
+| Topic | Decision |
+|---|---|
+| Audience | Quant researchers, traders, and their hiring managers |
+| Framing | Model-validation-report style (purpose → data → conceptual soundness → benchmarking → outcome analysis → limitations), ending in a quant-research strategy study |
+| Mode | **Frozen historical study**; optional manual local refresh. No inference on PythonAnywhere |
+| Success claims (in order) | (a) best model beats FinBERT on the gold set, with CIs; (b) index co-moves with independent fear measures (VIX, EPU); (c) predictive tests and backtests reported honestly, null results included |
+| Scope | Portfolio piece, no deadline |
+
+### 1.2 Definition of "recession fear"
+- How strongly an article expresses or reports a perceived risk that **the US economy is in, or will
+  enter, a recession within roughly 12 months**, as framed *by the article* (not reader inference).
+- Fear evidence: GDP contraction, rising unemployment or layoffs, consumer or business retrenchment,
+  yield-curve inversion presented as a warning, "hard landing", an earnings recession attributed to
+  the economy.
+- Inflation, Fed hawkishness and tariffs count **only if the article links them to growth damage**.
+- Company or sector news counts **only if the article ties it to the US economy**. Non-US macro
+  counts only if linked to US growth.
+- **Two-stage label**: `relevant ∈ {yes, no}` (is it about the US macro or growth outlook?) →
+  if yes, `stance ∈ {fear, neutral/mixed, no_fear}`. Three classes are kept.
+- Article score `s = P(fear) − P(no_fear) ∈ [−1, 1]`; **positive = fear** (the brief's convention).
+- Frozen in `docs/LABELLING_GUIDE.md` with about 15 worked edge cases, approved before labelling.
+
+### 1.3 Data
+| Source | Role | Notes |
+|---|---|---|
+| **NYT Archive API** | **Sole source of the index** | One call = one whole month of articles (headline, abstract, section/desk, subject keywords, URL; `lead_paragraph` no longer served by 2026). History **2015-01-01 → 2026-10-31** = 142 calls. Pre-filter to news desks/sections that cover the economy, business and markets (exact list from the Phase 0 density probe) |
+| **EPU daily index** (FRED `USEPUINDXD`) | **Primary independent news benchmark** | Built from 10 US newspapers by Baker, Bloom and Davis; covers the single-outlet concern; full history |
+| **GDELT DOC API** | **Exploratory cross-check (attention share, not text)** | Daily share of US English articles matching recession queries (`value / norm`). **From 2017-01 only**; large coverage break (~8× fewer monitored articles by 2026) and missing recent days, so breaks are flagged and it never carries a headline claim. Terms: free use, must cite GDELT + link |
+| ~~Guardian~~ | Dropped (revision 2) | Terms forbid ML use and text/data mining on the developer key; content must be deleted within 24 h |
+| FRED | **Validation and controls only, never model inputs** | Daily: `VIXCLS`, `T10Y3M`, `T10Y2Y`, **`BAA10Y` (credit control)**, `USEPUINDXD`, `DTB3`; HY OAS exploratory only (served from 2023-11 only). Weekly/monthly (charts only, release lags): `ICSA`, `SAHMREALTIME`, `NFCI`, `UMCSENT`, `UNRATE` |
+| yfinance | Prices (OHLC) | SPY, ^GSPC, ^VIX, GLD, TLT, VXX, SVXY, 11 SPDR sector ETFs |
+| ~~Alpha Vantage~~ | Dropped | `NEWS_SENTIMENT` is premium-only |
+| ~~NewsAPI~~ | Dropped | Free plan reaches back 30 days only |
+| ~~StreetStats~~ | Dropped | API returns 401 without a browser session |
+
+- **NYT licence rules (terms of use, section 1.e) — binding on the whole project:**
+  - Non-commercial use only (research + portfolio site).
+  - **No training of any ML/AI system on NYT content.** Scoring with existing pretrained models
+    and evaluating them on human labels is allowed. Temperature scaling (one parameter fitted on
+    model outputs and human labels, not on text) is kept and disclosed as an interpretation.
+  - **No NYT content leaves this machine**: no raw responses, article text or abstracts in the
+    repo, the exports or the website. Gold-set labels are stored as `article_id` + labels only.
+    **Single exception:** the 70B reference annotator (1.5) receives gold-set headlines +
+    abstracts through the HF inference API, within the limits stated there. This is a grey area
+    under 1.e(iii), chosen deliberately and disclosed in the report.
+  - Attribution follows NYT's branding guidelines on every page that uses the results.
+  - NYT API key registered (2026-11-18). No separate written confirmation of acceptable use
+    (clause 1.d) was requested, so the three grey areas ("software product" wording, temperature
+    scaling, hosted reference annotator) rest on our reading of the terms and are disclosed in the report.
+
+- Text = **headline + abstract only**. Light cleanup: strip HTML and URLs, remove boilerplate, normalise
+  whitespace and unicode. **No lowercasing or punctuation stripping.** Every model gets identical text.
+- **Filtering before models**: a **desk/section allowlist** (economy, business, markets, US news,
+  opinion pieces kept but flagged; arts, sports, style and so on dropped), removal of
+  non-articles (corrections, live-blog shells, slideshows, obituaries), and near-duplicate removal
+  (wire stories republished in several forms). US-macro relevance is decided by the models, not
+  keywords. A retention funnel is reported.
+- **Backfill**: NYT is one call per month, so 142 calls (about 30 minutes, paced for the
+  5/minute limit). GDELT is paced and resumable. Every successful raw response is cached as
+  immutable, gzip-compressed JSON keyed by request parameters; errors are logged separately and
+  never cached. Nothing is fetched twice.
+
+### 1.4 Models compared
+| # | Model | Measures | Notes |
+|---|---|---|---|
+| A | `ProsusAI/finbert` | General tone | Baseline. negative→fear, positive→no_fear |
+| B | `yiyanghkust/finbert-tone` | General tone | Peer |
+| C | `mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis` | General tone | Fast peer |
+| D | `MoritzLaurer/deberta-v3-large-zeroshot-v2.0` | **Theme** via NLI hypotheses (relevance + three stance hypotheses) | No training |
+| E | Small open instruct LLM (3–4B, GGUF Q4, fully on a 4 GB GPU) via llama.cpp | **Theme** via economist prompt → JSON {relevant, stance, confidence, sectors, rationale} | Probabilities from label-token logprobs where available. Permissive licence preferred (Apache/MIT); exact model picked in Phase 4 from current leaderboards |
+| ~~F~~ | ~~Alpha Vantage `overall_sentiment_score`~~ | — | Dropped with Alpha Vantage |
+| ~~S~~ | ~~Student distilled from E's labels~~ | — | Dropped (revision 2): would mean training on NYT text |
+
+- **Two-stage scoring of the full corpus:** D (zero-shot) scores every article that passes the
+  desk/section filter; E scores the articles D rates most relevant, **capped per trading day**
+  (about 15–20, set in-sample). The cap uses only that day's articles, so there is no
+  look-ahead. Articles E doesn't score get D's scores, and the index records which model scored each one.
+- A–C are evaluated **twice**: on all articles (reproduces the original approach) and on
+  relevant-only articles (isolates stance ability).
+- perplexity-ai models are dropped (70B–671B reasoning models, infeasible on this hardware).
+- Size comparison: one 7–8B model (partially offloaded to the GPU) on the gold set only.
+- Prompt work: versioned prompt files, temperature 0, JSON-schema-constrained output, few-shot
+  examples drawn from the **dev** split only. Every score row stores model revision and prompt version.
+
+### 1.5 Ground truth
+- **Pre-draw 400 articles** in random order: 50% uniform random (gives the true relevance rate) and
+  50% enriched with likely-relevant articles via NYT subject keywords (e.g. "Recession and
+  Depression", "Economic Conditions and Trends", "United States Economy"), stratified by quarter
+  and by section/desk, with sampling weights stored.
+- Labels are stored as `article_id` + labels + notes only; the text is joined locally at labelling
+  time, so the labels file itself contains no NYT content.
+- Labelled in draw order: **first 60 = dev**, then **test from #61 onwards**. Start with 200 in
+  total and extend **based only on time spent, never on model results**.
+- Labelling tool: local Streamlit app with keyboard shortcuts, saves on every click, **blind to
+  model predictions**.
+- Reliability: **re-label 50 articles at least a week later, Cohen's κ ≥ 0.7** (otherwise revise
+  the guide). **Second reference annotator = large open model (~70B via the HF inference API)**,
+  kept at Diogo's choice despite the licence grey area (see 1.3). Limits: only gold-set headlines +
+  abstracts (≤ 400 articles), sent one request at a time (never uploaded as a file or dataset),
+  through an inference provider that does not retain inputs; the provider is recorded in
+  `docs/PROBES.md`. Disagreements adjudicated and logged.
+- **Primary metrics (fixed in advance)**: relevance F1; stance macro-F1 on human-relevant articles.
+  **Secondary**: multiclass Brier, calibration error with reliability diagrams (temperature scaling
+  fitted on dev only, before/after reported), Spearman correlation between score and the −1/0/+1 label.
+- Model ranking uses **paired** tests (paired bootstrap, McNemar), not overlapping CIs.
+
+### 1.6 Aggregation and continuity
+- Timestamps → US Eastern. **Trading-day bucket**: news after the previous session's close up to
+  today's close (16:00 ET, or **13:00 ET on early-close days**). Weekend and holiday news rolls to
+  the **next NYSE session** (`exchange_calendars`). Non-trading days are not rows.
+- Daily raw value = **P(relevant)-weighted mean** of article scores. Relevant-article counts stored.
+- **Continuity (primary)**: local-level **Kalman filter** (random-walk state; observation variance
+  ∝ 1/n_t), one signal-to-noise parameter fitted **in-sample**. **Filtered estimates only, never
+  smoothed** (smoothing uses the future). EWMA reported as a simple benchmark.
+- **Continuity (side experiment)**: model E with a short summary of previous days in the prompt,
+  over one 3-month window, testing whether it adds information beyond the Kalman filter.
+- Outputs per model: raw, filtered index with uncertainty band, **attention share** (fraction of
+  articles that are relevant), counts, and an **expanding-window z-score** (no future mean or variance).
+
+### 1.7 Evaluation and predictive tests
+- **Targets**: SPX returns t+1 and t+1..t+5; realised vol and ΔVIX at **1, 5 and 22 days** (same
+  horizons for both). Also GLD and TLT.
+- **Realised vol (primary)**: Garman–Klass + squared overnight gap, on SPY OHLC. Robustness: plain
+  GK and squared close-to-close.
+- **Returns**: predictive regressions with controls (r_t, VIX_t, curve), Newey–West HAC SEs
+  (lags ≥ horizon), rank IC.
+- **Vol**: HAR-RV + VIX baseline vs + fear; out-of-sample QLIKE, Diebold–Mariano test.
+- **Reverse causality**: Granger tests in both directions.
+- **Pre-registered hypotheses**:
+  - **H1 (primary)**: the best gold-set model's filtered index improves **5-day** realised-vol
+    forecasts out of sample beyond HAR + VIX.
+  - **H2 (sector)**: fear predicts XLY − XLP (cyclicals minus defensives) underperformance.
+  - 22-day results are the headline *economic* result (variance risk premium link). Everything else
+    is exploratory with Holm-corrected p-values.
+- **Split**: in-sample **2015-01 → 2022-12** (all choices made here; includes the 2018–19
+  curve-inversion scare, the 2020 recession and the 2022 hiking cycle); **out-of-sample 2023-01 →
+  2026-10** (SVB, the 2024 Sahm-rule scare, the 2025 tariff shock), untouched until the final run.
+  Strategies are additionally walk-forward.
+- **External validation**: correlation of each model's index with VIX and **EPU** over the full
+  history (primary); exploratory: NYT attention share vs the GDELT recession-attention share
+  (2017+, coverage breaks flagged); agreement matrix across models.
+
+### 1.8 Strategies (pre-registered)
+- **S1 equity timing**: SPY when fear z < threshold, otherwise T-bills (`DTB3`).
+- **S2 vol timing**: SVXY (short vol) when fear is low and not rising; otherwise flat (variant: VXX).
+- Daily and weekly rebalancing variants.
+- **Benchmarks**: buy-and-hold; **the same rules driven by VIX instead of fear** (the key
+  comparison); a few hundred random signals with matched turnover.
+- **Costs**: 1 bp per side SPY, 10 bp SVXY/VXX. Sensitivity: SPY 0/1/5 bp, SVXY/VXX 5/10/20 bp.
+- **Metrics**: Sharpe, Sortino, max drawdown, turnover, **deflated Sharpe ratio** (accounts for the
+  number of variants tried).
+- Caveat stated up front: about 11.8 years (about 2,970 trading days) gives a Sharpe standard
+  error of roughly ±0.3; the out-of-sample segment alone (about 3.8 years) is roughly ±0.5.
+
+### 1.9 Sectors (bonus)
+- Model E returns GICS sectors in the same call for the articles it scores; the rest get sectors
+  from zero-shot classification (D) against the 11 GICS sector names. Cross-check: NYT
+  organization/subject keywords mapped to sectors via a small curated table.
+- Sector series are **weekly**, only for sectors with enough volume; exploratory comparison against
+  sector ETFs relative to SPY; H2 as above.
+
+### 1.10 Compute and budget
+- €0. Hardware: i7-8750H (6 cores / 12 threads), 16 GB RAM, **GTX 1050 Ti 4 GB** (Pascal, sm_61).
+  Overnight runs OK; Colab only as a fallback.
+- Plan: A–D on the full filtered corpus (GPU); E on the gold set, then on the capped
+  most-relevant articles (about 45–60k articles, roughly 3–4 overnight runs), plus the 3-month
+  context experiment. Every stage checkpoints and resumes.
+
+### 1.11 Website hand-off (later, separate repo)
+`exports/v1/` (target < 20 MB): `daily_index.{csv,json}`, `model_comparison.json`,
+`predictive_tests.json`, `backtests.json`, `sectors.json`, `funnel.json`, `events.json`
+(**about 20–30 hand-picked annotated events**, each with one headline + link; not a per-day
+headline dataset, never abstracts), and `manifest.json` (data cut-off, git commit, model and
+prompt versions). Everything else is derived numbers only. The site shows NYT attribution per
+their branding guidelines. No dependency on how Flask renders charts.
+
+---
+
+## 2. Architecture
+
+```
+market_sentiment/
+├── PLAN.md  CLAUDE.md  README.md  environment.yml  conda-lock.yml  pyproject.toml
+├── .env.example            # NYT_KEY, FRED_KEY (+ legacy keys); .env is gitignored
+├── configs/                # YAML: desk/section allowlist, models, prompts, windows, strategies
+├── prompts/                # versioned prompt files (e.g. llm_stance_v1.txt)
+├── docs/                   # LABELLING_GUIDE.md, METHODS.md, PROBES.md, DECISIONS.md
+├── legacy/                 # original notebook (key removed) — the "before" picture
+├── src/fearindex/
+│   ├── config.py           # pydantic-settings: .env + YAML
+│   ├── cli.py              # Typer: fetch | build-articles | gold | score | aggregate | evaluate | backtest | export
+│   ├── data/               # nyt.py, gdelt.py, fred.py, prices.py, cache.py, http.py
+│   ├── text/               # clean.py, dedupe.py, filters.py
+│   ├── calendar.py         # NYSE sessions, cutoffs, trading-day assignment
+│   ├── models/             # base.py (Scorer protocol), hf_classifier.py, zeroshot.py, llm.py, two_stage.py
+│   ├── gold/               # sampling.py, labeller_app.py (Streamlit), agreement.py
+│   ├── aggregation/        # daily.py, kalman.py, ewma.py
+│   ├── evaluation/         # classification.py, predictive.py, har.py, backtest.py, stats.py
+│   └── export/             # website.py
+├── notebooks/report.ipynb  # reads data/processed + exports ONLY; no API or model calls
+├── tests/                  # pytest; no network; small synthetic fixtures (never real NYT text)
+└── data/                   # gitignored: raw/ interim/ processed/ gold/ exports/
+```
+
+**Data flow**: `raw/*.json` (immutable) → `interim/articles.parquet` (id = hash of URL, cleaned
+text, ET timestamp, session date, source) → `processed/scores_<model>.parquet` (id, model_rev,
+prompt_ver, p_relevant, p_fear, p_neutral, p_no_fear, sectors) → `processed/daily_<model>.parquet`
+→ `processed/eval/*` → `exports/v1/*`.
+
+**Model interface**: `Scorer.score(batch: list[Article]) -> list[Score]`; every implementation is
+batched, cached by (article_id, model_rev, prompt_ver), and resumable.
+
+---
+
+## 3. Phased tasks with acceptance checks
+
+### Phase 0 — Setup and feasibility probes
+- `git init`; `.gitignore` (data/, .env, caches, model weights); `.env.example`; conda env
+  `fearindex` (Python 3.11); `pyproject.toml`; ruff + pre-commit; pytest skeleton.
+- Check PyTorch CUDA support for the GTX 1050 Ti (pin a compatible build if needed); llama.cpp GPU build.
+- Move the original notebook to `legacy/`, replace the hardcoded key with an `os.environ` lookup.
+  **Diogo rotates the NewsAPI key.**
+- Probes: ~~AV~~ (premium-only) and NewsAPI (30 days only) done; FRED series availability (incl.
+  HY OAS history); StreetStats (401, dropped). **Revision 1:** NYT Archive (2 months: density per
+  desk/section, keyword coverage, field availability, timestamp format) ✅; Guardian probed, then
+  dropped on its terms (revision 2) and its cached responses deleted within 24 h. **Revision 2:**
+  GDELT probe ✅ (terms OK; history from 2017-01; coverage break → exploratory only); NYT API
+  key registered ✅. **Phase 0 complete 2026-11-18.**
+- **Accept**: `docs/PROBES.md` with measured numbers and a backfill call estimate; `pytest` and
+  `ruff` pass; a repository scan finds no secret strings; `python -c "import torch;
+  print(torch.cuda.is_available())"` result recorded.
+
+### Phase 1 — Ingestion and cache
+- NYT Archive client (month by month, paced, gzip raw cache); GDELT client (paced, resumable);
+  `fetch --backfill` and `fetch --status`.
+- FRED and price loaders (cached parquet).
+- **Accept**: unit tests for pacing, cache hit/miss, gzip round-trip, resume after interruption
+  (mocked HTTP); all NYT months 2015-01 → 2026-10 on disk; GDELT series complete.
+
+### Phase 2 — Text pipeline and calendar
+- Cleaning, desk/section allowlist, non-article removal, near-duplicate removal; trading-day assignment.
+- **Accept**: tests for holidays (e.g. 4 July midweek → next session), early closes (13:00 ET),
+  DST transitions, weekend rollover; `funnel.json` produced; `articles.parquet` schema validated.
+
+### Phase 3 — Gold set
+- Write `docs/LABELLING_GUIDE.md` → **Diogo approves**. Draw 400; Streamlit labeller; label 60 dev
+  then test (start at 200 total); re-label 50 at least a week later; reference annotator run.
+- **Accept**: κ (self) ≥ 0.7, or the guide revised and re-labelled; disagreement log; labels and
+  sampling weights versioned.
+
+### Phase 4 — Model scoring and benchmarking on the gold set
+- Implement A–D; prompt-develop E on **dev only**; calibration on dev; 7–8B size comparison.
+- Score the **test split once** with frozen configs.
+- **Accept**: metrics table (relevance F1, stance macro-F1, Brier, calibration error, Spearman) with
+  bootstrap CIs; paired tests vs FinBERT; reliability diagrams; A–C both ways (all vs relevant-only).
+
+### Phase 5 — Full-corpus scoring (two-stage)
+- A–D on every filtered article; E on the D-ranked most-relevant articles, capped per trading
+  day (cap fixed in-sample). Resumable overnight runs.
+- **Accept**: 100% of filtered articles scored by D; E coverage per day reported; a check that
+  the D→E handoff threshold and cap were set using in-sample data only; no model trained on NYT text.
+
+### Phase 6 — Aggregation and continuity
+- Daily weighted means, Kalman (parameter fitted in-sample), EWMA, attention share, expanding z-scores.
+- 3-month LLM-context side experiment.
+- **Accept**: a **truncation test** — the index value at date t computed from data ≤ t equals the
+  full-run value at t (proves no look-ahead); a Kalman unit test against a known closed-form case.
+
+### Phase 7 — Market evaluation
+- Targets (returns, RV estimators, ΔVIX at 1/5/22), HAC regressions, HAR + DM, Granger both ways,
+  Holm correction, external validation (VIX, EPU, GDELT recession attention).
+- **Accept**: H1 result recorded **whatever the outcome**; out-of-sample period touched once, with
+  a logged timestamp; all tests reproducible from cached inputs.
+
+### Phase 8 — Sectors
+- Sector extraction (E, plus D zero-shot for the rest), keyword cross-check, weekly sector series, H2 test.
+- **Accept**: per-sector volume table; sectors below the volume threshold are excluded and listed.
+
+### Phase 9 — Backtests
+- S1, S2 (daily and weekly), benchmarks (buy-and-hold, VIX-driven, random), costs + sensitivity,
+  deflated Sharpe ratio.
+- **Accept**: backtest accounting unit tests (known-answer series, costs on turnover, no same-bar
+  execution — signal at close t trades at close t+1 or open t+1); the number of variants tried is logged.
+
+### Phase 10 — Report and exports
+- `notebooks/report.ipynb` (validation-report structure), `docs/METHODS.md` (intuition + formula +
+  interpretation for each technique), `exports/v1/` and manifest.
+- **Accept**: the notebook runs end-to-end from cached artifacts with no network; exports < 20 MB;
+  coverage ≥ 80%; README reproduces everything from `.env` + a CLI sequence; **a licence check
+  confirms no NYT text or abstracts in the repo, exports or notebook outputs** (only IDs, derived
+  numbers and the 20–30 event headlines with links).
+
+**After Phase 10 (not part of this plan's implementation)**: Diogo creates the public GitHub repo
+(after key rotation); website integration in the Flask repo.
+
+---
+
+## 4. Open risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| NYT licence (no ML training; no sharing of cached content; non-commercial) | Breach → key revoked, takedown, reputational damage with the target audience | Rules in 1.3 and CLAUDE.md; no training on NYT text; NYT data never leaves `data/` except the stated annotator exception; licence check in Phase 10 |
+| Grey areas: "software product" wording; temperature scaling; ≤ 400 abstracts sent to a hosted 70B | Ambiguous reading of clauses 1.e(ii)–(iii); no written confirmation from NYT | Limits in 1.5 (per-request, no-retention provider, gold set only); all three disclosed in the report. Fallback: local ~14B annotator if NYT objects or the provider's retention terms are unclear |
+| Single-outlet editorial bias (NYT) | The index reflects one newsroom's framing | EPU (10 papers) as the primary independent benchmark; GDELT attention share (2017+) as exploratory; report the agreement |
+| GDELT coverage break (monitored universe ~8× smaller by 2026, missing days, no data before 2017) | Misleading cross-check if taken at face value | Share only (`value/norm`), breaks flagged, exploratory status; EPU is the primary independent benchmark |
+| Desk/section taxonomy changes over 2015–2026 (NYT renamed desks) | Filter drops or admits different content over time | Track volume per desk per quarter; map old and new desk names explicitly |
+| Lower daily volume than an aggregator | Noisier daily readings | Kalman filter weights by article count; uncertainty band shows it; weekly variants |
+| Terms of use (free tier, redistribution) | Website can't show some content | Publish derived series + headlines/links with the required attribution only |
+| Single human labeller | Weak ground truth | Self-agreement κ, 70B reference annotator, written guide, disagreement log |
+| Small gold set (200 at start) | Wide CIs; models indistinguishable | Paired tests; extend by time spent only |
+| Low statistical power (about 2,970 days; out-of-sample about 960 days; 22-day overlap ≈ 44 independent obs out of sample) | Null results likely | Pre-registered H1 at 5 days; honest reporting; deflated Sharpe |
+| Reverse causality (markets drive headlines) | Spurious "prediction" | Granger both ways; VIX and lagged-return controls |
+| Pascal GPU unsupported by recent PyTorch wheels | Slower runs | Pin a compatible PyTorch/CUDA build; CPU fallback; Colab |
+| Laptop thermals on overnight runs | Interrupted jobs | Checkpoint and resume in every stage |
+| LLM non-determinism across hardware or builds | Reproducibility | Temperature 0, pinned GGUF hash and llama.cpp version, cached outputs are the source of truth |
+| HF free inference limits for the 70B reference | Reference annotator incomplete | Run in small batches over days; fall back to fewer articles |
+| Keyword→sector table is hand-curated | Minor bias in the sector cross-check | Cross-check only; documented |
+
+---
+
+## 5. Future work
+- **Options strategies** (straddles, variance-risk-premium timing) once free historical options data
+  is found (check Alpha Vantage and other providers).
+- Live daily refresh (would require a licence-compatible news source).
+- Full-text experiment (rejected for now: cost and licensing).
+- StreetStats integration if Phase 0 shows usable history and permissive terms.
