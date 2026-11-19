@@ -68,6 +68,13 @@ conda run -n fearindex python -m fearindex fetch nyt
 ```
 
 ```bash
+conda run -n fearindex python -m fearindex fetch nyt-search
+```
+
+`fetch nyt-search` fills 2026-01-07 → 31 from the Article Search API: the Archive serves that
+month truncated (see `docs/PROBES.md`). About 440 paged calls, roughly 90 minutes.
+
+```bash
 conda run -n fearindex python -m fearindex fetch gdelt
 ```
 
@@ -87,6 +94,16 @@ conda run -n fearindex python -m fearindex fetch status
 20 s per call but GDELT rate-limits heavily: the full backfill took several hours over six
 resumed runs. Both exit with code 1 if anything is incomplete; just run them again (cached
 months are never re-fetched).
+
+## Phase 2: articles table
+
+Turns the cached NYT months into `data/interim/articles.parquet` (cleaned headline + abstract,
+section group, opinion flag, NYSE session) and `data/interim/funnel.json` (counts per filtering
+stage, no article text). Settings live in `configs/text.yaml`. No network needed.
+
+```bash
+conda run -n fearindex python -m fearindex build-articles
+```
 
 ## Tests
 

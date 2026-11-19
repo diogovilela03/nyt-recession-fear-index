@@ -219,8 +219,8 @@ market_sentiment/
 │   ├── config.py           # pydantic-settings: .env + YAML
 │   ├── cli.py              # Typer: fetch | build-articles | gold | score | aggregate | evaluate | backtest | export
 │   ├── data/               # nyt.py, gdelt.py, fred.py, prices.py, cache.py, http.py
-│   ├── text/               # clean.py, dedupe.py, filters.py
-│   ├── calendar.py         # NYSE sessions, cutoffs, trading-day assignment
+│   ├── text/               # clean.py, filters.py, dedupe.py, articles.py, validate.py, build.py
+│   ├── trading_calendar.py # NYSE sessions, cutoffs, trading-day assignment (not `calendar`: stdlib name)
 │   ├── models/             # base.py (Scorer protocol), hf_classifier.py, zeroshot.py, llm.py, two_stage.py
 │   ├── gold/               # sampling.py, labeller_app.py (Streamlit), agreement.py
 │   ├── aggregation/        # daily.py, kalman.py, ewma.py

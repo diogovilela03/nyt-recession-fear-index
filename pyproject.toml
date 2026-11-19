@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml>=6",
     "typer>=0.12",
     "yfinance>=1.8,<2",
+    "exchange_calendars>=4.13,<5",
 ]
 
 [project.optional-dependencies]

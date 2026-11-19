@@ -11,6 +11,13 @@ nyt:
   max_attempts: 4
   compress: true             # month files are 8–20 MB of JSON; gzip ~5–10x
 
+nyt_search:                  # Article Search fill for the truncated 2026-01 Archive month
+  fill: {start: 2026-01-07, end: 2026-01-31}      # US-Eastern dates; Archive stops ~10:00 ET on 7 Jan
+  overlap: {start: 2026-01-06, end: 2026-01-06}   # complete in both endpoints: agreement check
+  min_interval_s: 12.5       # same key and quota as the Archive (5/minute, 500/day)
+  backoff_s: 60.0
+  max_attempts: 4
+
 gdelt:
   start: 2017-01-01          # DOC API has no data before 2017 (docs/PROBES.md)
   query: '(recession OR "economic slowdown") sourcecountry:US sourcelang:english'

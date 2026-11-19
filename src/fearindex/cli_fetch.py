@@ -10,7 +10,7 @@ import requests
 import typer
 
 from fearindex.config import Settings
-from fearindex.data import fred, gdelt, nyt, prices
+from fearindex.data import fred, gdelt, nyt, nyt_search, prices
 from fearindex.data.cache import RawCache, write_parquet_durable
 from fearindex.data.pacing import Pacer, RetrySpec
 from fearindex.data_config import DataConfig, load_data_config
@@ -62,6 +62,35 @@ def fetch_nyt() -> None:
     counts = {s: report.count(s) for s in ("fetched", "cached", "error", "pending")}
     typer.echo(f"NYT backfill: {counts}; complete={report.complete}")
     if not report.complete:
+        raise typer.Exit(code=1)
+
+
+@fetch_app.command("nyt-search")
+def fetch_nyt_search() -> None:
+    """NYT Article Search, one paged query per day for the fill + overlap windows."""
+    settings, cfg = Settings(), load_data_config()
+    search = cfg.nyt_search
+    days = nyt_search.query_days((w.start, w.end) for w in (search.overlap, search.fill))
+    pacer = Pacer(search.min_interval_s)
+    retry = RetrySpec(search.backoff_s, search.max_attempts)
+
+    def progress(r: nyt_search.DayResult) -> None:
+        detail = f"{len(r.docs):,} docs" if r.error is None else r.error[:100]
+        typer.echo(f"  {r.day}  {r.status:<7} {detail}")
+
+    with requests.Session() as session:
+        results = nyt_search.backfill_days(
+            session,
+            RawCache(settings.raw_dir, compress=True),
+            settings.require("nyt_key"),
+            days,
+            pacer,
+            retry,
+            progress,
+        )
+    bad = [r for r in results if r.status != "ok"]
+    typer.echo(f"Article Search: {len(results) - len(bad)}/{len(days)} days complete")
+    if bad:
         raise typer.Exit(code=1)
 
 

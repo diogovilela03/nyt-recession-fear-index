@@ -59,6 +59,67 @@ SundayBusiness, Foreign.
 gzip-compressed (JSON typically compresses 5–10×). At 5 requests/minute the full backfill is
 about 30 minutes.
 
+**Full-corpus survey (Phase 2, 2026-11-19; metadata only, no text read):** 662,963 docs over
+142 months.
+- **Section rename:** `Business Day` ends in 2024 and `Business` starts in 2025. Both map to one
+  `business` group in `configs/text.yaml`.
+- **Mixed-case `document_type`** (`article` and `Article`) is compared case-insensitively.
+- **Timestamps** also come with fractional seconds (`.22Z`). A few docs have a year-0001
+  `pub_date`; they fall outside the window and are dropped.
+- **⚠️ 2026-01 is truncated at the source:** the API returned only 694 docs, all dated 1–7
+  January (normal months have 3,500–4,000). It is the only month below 75% of its neighbours.
+  As a result, the 16 NYSE sessions from 2026-01-08 to 2026-01-30 had no articles. This falls
+  in the out-of-sample period. The endpoint comparison (next section) later showed the cut is
+  at about 10:00 ET on 7 January: 58 docs that day against 146 in Article Search.
+  - **Re-fetched once (2026-11-19, owner's decision; a one-off exception to "raw is never
+    re-fetched"):** the API returned the same 694 docs, with identical ids, all still dated 1–7
+    January. The gap is in NYT's archive itself, not in our download.
+  - The original response is kept at `data/raw/nyt/_superseded/2026-01_truncated_*.json.gz`.
+  - **Filled from the NYT Article Search API** (owner's decision, 2026-11-19). See the next section.
+  - While the fill was pending, the gap was declared in `known_gaps` (`configs/text.yaml`).
+    After the fill the list is empty, so any session with no articles fails `build-articles`.
+- **Edited headlines (known look-ahead):** the archive serves each story's *current* headline and
+  abstract, which may have been edited after `pub_date`. This can't be avoided with this source;
+  it is disclosed in the report.
+- **Phase 2 funnel (2026-11-19, with the Article Search fill):** 666,461 raw docs (662,963
+  Archive + 3,498 Article Search) → 206,100 articles (204,854 Archive, 1,246 Article Search).
+  The largest drops are the section allowlist (−320k), `document_type` (−61k) and excluded
+  material types (−77k). Exact repeats of an earlier text (−387, recurring series templates) and
+  near-duplicates (−72) are reported as separate stages. All 2,975 sessions have articles (min
+  18, median 61); 28.5% opinion. January 2026 now averages 68 articles per session (December
+  2025: 54, February 2026: 70).
+
+## NYT Article Search API — fill for 2026-01-07 → 31 ✅ (Phase 2)
+
+- **Terms:** same NYT Developer APIs terms of use as the Archive (reviewed in the terms gate
+  below), so the PLAN.md 1.3 rules apply unchanged: no ML training, content stays under `data/`.
+  It is enabled on the same NYT app and uses the same key and quota (5/minute, 500/day).
+- **Probe (2026-11-19, 3 calls):** `begin_date = end_date = 20260108` returned 179 hits, with
+  10 docs per page.
+  - The docs have the same fields as the Archive: `_id`, `web_url`, `pub_date`, `headline.main`,
+    `abstract`, `section_name`, `news_desk`, `type_of_material`, `document_type`, `keywords`,
+    `word_count`. Hits are reported under `response.metadata.hits`.
+- **Server-side section filter not used:**
+  - `fq=section_name:(...)` returns 0 hits.
+  - `fq=section.name:(...)` returns 23 hits, but drops the `U.S.` section, which was 6 of the
+    first 10 unfiltered docs.
+
+  So every doc is fetched and filtered locally with the same pipeline as the Archive.
+- **Design:** one paged query per day (sorted oldest first), each page an immutable cache entry.
+  A day fails if its pages don't add up to `metadata.hits` unique docs.
+  - **Query days are UTC dates:** the 2026-01-06 query returns docs from 19:00 ET on 5
+    January. Every window (US Eastern dates) is therefore queried one extra day at the end
+    (`nyt_search.query_days`), so the fetch covers 2026-01-06 → 2026-02-01 (27 days).
+  - **Overlap check (2026-01-06, complete in both):** 136 Archive ids, 140 Article Search ids,
+    135 in both (1 Archive-only, 5 Search-only). `endpoint_overlap` in `funnel.json`.
+  - **7 January is partial in the Archive:** the Archive has 58 docs dated 7 January, all
+    before ~10:00 ET; Article Search has 146 spread over the whole day. The fill therefore
+    starts on 7 January, not 8.
+  - Only docs dated (US Eastern) 7–31 January are added. The Archive copy wins wherever both
+    endpoints hold a story, and every row records its `endpoint`.
+  - **Fetch (2026-11-19):** 27/27 days complete; every day's pages added up to
+    `metadata.hits`, with no errors.
+
 ## Guardian Open Platform — dropped on its terms ❌ (revision 2)
 
 Probed first (numbers below kept for the record), then dropped once the terms were read (see

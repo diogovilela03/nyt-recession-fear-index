@@ -1,0 +1,59 @@
+# Phase 2 text pipeline: NYT raw months -> data/interim/articles.parquet (+ funnel.json).
+# Category names come from a corpus-wide metadata survey (2026-11-19, 651,633 docs; no text read).
+
+calendar:
+  exchange: XNYS             # NYSE sessions, holidays, early closes and ad hoc closures
+  timezone: America/New_York
+
+sections:
+  # section_name -> group. Anything not listed is dropped. NYT renamed "Business Day" to
+  # "Business" in 2025, so both map to one group (taxonomy-change risk, PLAN.md section 4).
+  Business Day: business
+  Business: business
+  Your Money: business
+  Technology: business       # ~95% staffed by the Business desk
+  The Upshot: economics
+  U.S.: us
+  Opinion: opinion           # kept but flagged (is_opinion)
+
+opinion:
+  desks: [OpEd, Editorial, Letters, Opinion]
+  types: [Op-Ed, Editorial, Letter]
+
+document_types: [article]    # compared case-insensitively ("article" and "Article" both occur)
+
+exclude_types:               # type_of_material values that are not articles
+  - Obituary (Obit)
+  - Slideshow
+  - Video
+  - Interactive Feature
+  - Correction
+  - Live Blog Post
+  - Quote
+  - Schedule
+  - List
+  - Question
+  - briefing
+  - NYT Cooking
+  - Newsletter
+  - Review
+  - Biography
+  - Caption
+  - recipe
+  - Editors' Note
+  - Audio Podcast
+
+text:
+  min_chars: 25              # headline + abstract after cleaning
+  boilerplate:               # regexes removed before whitespace normalisation
+    - '^\s*(Advertisement|Supported by)\b\s*'
+
+dedupe:
+  shingle_words: 3
+  jaccard_threshold: 0.8     # word 3-shingle Jaccard on casefolded text
+  window_days: 3             # compare only articles published within this many days
+
+# Sessions allowed to have zero articles. Any other empty session fails the build, so a
+# truncated month can't slip through unnoticed. Each gap needs a reason (docs/PROBES.md).
+# The 2026-01 Archive truncation is filled from Article Search (configs/data.yaml nyt_search).
+known_gaps: []

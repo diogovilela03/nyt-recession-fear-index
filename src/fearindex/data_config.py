@@ -48,6 +48,13 @@ class NytConfig(RetryPolicy):
     compress: bool = True
 
 
+class NytSearchConfig(RetryPolicy):
+    """Article Search fill for days the Archive serves truncated (docs/PROBES.md)."""
+
+    fill: Window  # days whose articles come from Article Search instead of the Archive
+    overlap: Window  # days fetched from both endpoints to check they agree
+
+
 class GdeltConfig(RetryPolicy):
     start: date
     query: str = Field(min_length=1)
@@ -87,6 +94,7 @@ class PricesConfig(_Frozen):
 class DataConfig(_Frozen):
     history: History
     nyt: NytConfig
+    nyt_search: NytSearchConfig
     gdelt: GdeltConfig
     fred: FredConfig
     prices: PricesConfig
