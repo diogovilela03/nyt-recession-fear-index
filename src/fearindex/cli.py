@@ -11,12 +11,23 @@ import requests
 import typer
 
 from fearindex import news_probes, probes
+from fearindex.cli_fetch import fetch_app
 from fearindex.config import Settings
 from fearindex.data.cache import RawCache
 
-app = typer.Typer(help="US recession-fear index pipeline.", no_args_is_help=True)
-probe_app = typer.Typer(help="Phase 0 feasibility probes (few, cached API calls).")
+# pretty_exceptions_show_locals=False: Typer's crash screen would otherwise print local
+# variables, which include API keys, to the terminal and any redirected log.
+app = typer.Typer(
+    help="US recession-fear index pipeline.",
+    no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
+)
+probe_app = typer.Typer(
+    help="Phase 0 feasibility probes (few, cached API calls).",
+    pretty_exceptions_show_locals=False,
+)
 app.add_typer(probe_app, name="probe")
+app.add_typer(fetch_app, name="fetch")
 
 
 def _write_summary(settings: Settings, name: str, summary: dict[str, Any]) -> Path:

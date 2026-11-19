@@ -1,0 +1,33 @@
+# Data ingestion settings (Phase 1). Values here are decisions recorded in PLAN.md 1.3.
+
+history:
+  start: 2015-01-01          # NYT index history start
+  end: 2026-10-31            # last full month of news (frozen study)
+  snapshot_end: 2026-11-17   # last day of market/macro data downloaded (fixed for reproducibility)
+
+nyt:
+  min_interval_s: 12.5       # documented limit: 5 requests/minute (500/day)
+  backoff_s: 60.0            # wait after HTTP 429 before retrying
+  max_attempts: 4
+  compress: true             # month files are 8–20 MB of JSON; gzip ~5–10x
+
+gdelt:
+  start: 2017-01-01          # DOC API has no data before 2017 (docs/PROBES.md)
+  query: '(recession OR "economic slowdown") sourcecountry:US sourcelang:english'
+  mode: timelinevolraw
+  min_interval_s: 20.0       # 6 s and 10 s still drew sustained 429s in practice
+  backoff_s: 90.0
+  max_attempts: 4
+
+fred:
+  start: 2014-01-01          # one year of warm-up before the index starts
+  series:
+    daily: [VIXCLS, T10Y3M, T10Y2Y, BAA10Y, USEPUINDXD, DTB3, BAMLH0A0HYM2]
+    low_frequency: [ICSA, SAHMREALTIME, NFCI, UMCSENT, UNRATE]   # charts only (release lags)
+
+prices:
+  start: 2014-01-01
+  tickers:
+    core: [SPY, "^GSPC", "^VIX", GLD, TLT]
+    vol: [VXX, SVXY]
+    sectors: [XLK, XLE, XLF, XLY, XLP, XLI, XLV, XLU, XLRE, XLB, XLC]

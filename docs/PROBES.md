@@ -98,8 +98,13 @@ Findings:
   fell about 3.7×, between 2017 and 2026; recent months also have **missing days**. Raw counts are
   unusable; only the share (`value / norm`) is meaningful, and even it has a likely structural
   break from the change in outlet mix.
-- **Rate limit is stricter than documented**: 429s at 6 s spacing. The client uses 10 s spacing +
-  30 s backoff (3 attempts). About 118 monthly calls are needed for the backfill, roughly 25–40 minutes.
+- **Rate limit is stricter than documented**: sustained 429s at 6 s and 10 s spacing. The client
+  now uses 20 s spacing + 90 s backoff (4 attempts) and resumes from cache. The 118-month backfill
+  (2026-11-18/19) took six resumed runs.
+- **Backfill result:** 118/118 months, 3,591 days, 45 missing days (2017-12: 2, 2020-10: 1,
+  2023-03: 1, 2025-06: 16, 2025-07: 1, 2026-07: 4, 2026-09: 7, 2026-10: 13). Missing days are
+  kept as NaN, never zero. Yearly median share: about 0.11% in 2017–18, peaks of 0.30% (2020) and
+  0.25% (2022), then 0.04% in 2026. The downtrend reflects the coverage break above, not falling fear.
 - **Decision:** GDELT is demoted to an **exploratory** cross-check (attention share, 2017+, with
   breaks flagged). **EPU is the primary independent news benchmark.** GDELT tone is optional.
 
@@ -121,6 +126,20 @@ Findings:
 | UNRATE | 1948-01-01 | 2026-10-01 | monthly |
 
 **Decision:** `BAA10Y` replaces HY OAS as the credit-spread control.
+
+## Prices — Yahoo Finance via yfinance ✅ (Phase 1)
+
+- **Terms:** Yahoo data is for personal use. Raw prices stay under `data/` and are never
+  redistributed; only derived statistics (returns, volatility, backtest results) are published.
+- Downloaded 2014-01-02 → 2026-11-17 (`snapshot_end`), unadjusted OHLC + Adj Close, one immutable
+  parquet snapshot per ticker (`data/raw/prices/`). 18 tickers, 55,713 rows.
+- **Late starts:** `VXX` from **2018-01-25** (the current VXX replaced the original ETN in 2018),
+  `XLRE` from 2015-10-08, `XLC` from 2018-06-19.
+- **SVXY changed exposure on 2018-02-27, from −1× to −0.5× short VIX futures.** Returns before
+  and after aren't comparable, so the S2 backtest must either start after the change or rescale.
+  Decided in Phase 9 (in-sample), recorded in PLAN risks.
+- `^VIX` has 2 more rows than SPY (Cboe published on days NYSE was closed); Phase 2's NYSE
+  calendar decides which rows are trading days.
 
 ## StreetStats — dropped ❌
 

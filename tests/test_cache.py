@@ -39,6 +39,22 @@ def test_put_refuses_to_overwrite(tmp_path: Path) -> None:
         cache.put("av", URL, {"q": "x"}, 200, {"v": 2})
 
 
+def test_gzip_roundtrip_and_suffix(tmp_path: Path) -> None:
+    cache = RawCache(tmp_path, compress=True)
+    path = cache.put("nyt", URL, {"api-key": "S"}, 200, {"docs": ["é", 1]})
+    assert path.name.endswith(".json.gz")
+    assert cache.get("nyt", URL, {}) == {**cache.get("nyt", URL, {}), "body": {"docs": ["é", 1]}}
+    assert cache.has("nyt", URL, {})
+
+
+def test_compressed_cache_reads_old_uncompressed_entries(tmp_path: Path) -> None:
+    RawCache(tmp_path).put("nyt", URL, {}, 200, {"v": 1})
+    gz_cache = RawCache(tmp_path, compress=True)
+    assert gz_cache.get("nyt", URL, {})["body"] == {"v": 1}
+    with pytest.raises(CacheWriteError):
+        gz_cache.put("nyt", URL, {}, 200, {"v": 2})
+
+
 def test_get_missing_returns_none(tmp_path: Path) -> None:
     assert RawCache(tmp_path).get("av", URL, {"q": "nothing"}) is None
 

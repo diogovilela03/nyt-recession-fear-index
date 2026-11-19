@@ -261,10 +261,13 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 
 ### Phase 1 — Ingestion and cache
 - NYT Archive client (month by month, paced, gzip raw cache); GDELT client (paced, resumable);
-  `fetch --backfill` and `fetch --status`.
+  `fetch nyt|gdelt|fred|prices` (resumable backfills) and `fetch status`.
 - FRED and price loaders (cached parquet).
 - **Accept**: unit tests for pacing, cache hit/miss, gzip round-trip, resume after interruption
   (mocked HTTP); all NYT months 2015-01 → 2026-10 on disk; GDELT series complete.
+- Done: NYT 142/142 months (337.5 MB gzip); GDELT 118/118 months (45 missing days, see
+  `docs/PROBES.md`); FRED 12 series; prices 18 tickers; 97 tests, 98% coverage.
+  **Phase 1 complete 2026-11-19.**
 
 ### Phase 2 — Text pipeline and calendar
 - Cleaning, desk/section allowlist, non-article removal, near-duplicate removal; trading-day assignment.
@@ -344,6 +347,7 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 | LLM non-determinism across hardware or builds | Reproducibility | Temperature 0, pinned GGUF hash and llama.cpp version, cached outputs are the source of truth |
 | HF free inference limits for the 70B reference | Reference annotator incomplete | Run in small batches over days; fall back to fewer articles |
 | Keyword→sector table is hand-curated | Minor bias in the sector cross-check | Cross-check only; documented |
+| SVXY exposure changed −1× → −0.5× on 2018-02-27; VXX history starts 2018-01 | S2 backtest mixes two products before 2018-03 | S2 starts 2018-03, or pre-change returns are rescaled; decided in-sample in Phase 9 and disclosed |
 
 ---
 

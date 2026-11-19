@@ -4,7 +4,7 @@ Scores US financial news for *recession fear* with open-source models, builds a 
 daily index, benchmarks FinBERT against theme-specific models on a hand-labelled gold set,
 and tests predictive power for returns and volatility. See [PLAN.md](PLAN.md) for the full design.
 
-> Status: **Phase 0** (setup and feasibility probes; plan revision 2).
+> Status: **Phase 2** (text pipeline and calendar); Phases 0–1 complete.
 
 ## Setup (Windows, Miniconda)
 
@@ -57,6 +57,36 @@ The index is built from the NYT Archive API under NYT's terms of use: non-commer
 **no model training on NYT content, and no NYT content redistributed**. Raw data, article text and
 abstracts stay in the gitignored `data/` folder and are never committed or exported; only derived
 numbers are published. Data provided by The New York Times.
+
+## Phase 1: data ingestion
+
+Settings live in `configs/data.yaml`. Every command is resumable: raw responses are cached once
+under `data/raw/`, so re-running only fetches what's missing. Tidy tables go to `data/interim/`.
+
+```bash
+conda run -n fearindex python -m fearindex fetch nyt
+```
+
+```bash
+conda run -n fearindex python -m fearindex fetch gdelt
+```
+
+```bash
+conda run -n fearindex python -m fearindex fetch fred
+```
+
+```bash
+conda run -n fearindex python -m fearindex fetch prices
+```
+
+```bash
+conda run -n fearindex python -m fearindex fetch status
+```
+
+`fetch nyt` takes about 30 minutes (142 months at 5 requests/minute). `fetch gdelt` is paced at
+20 s per call but GDELT rate-limits heavily: the full backfill took several hours over six
+resumed runs. Both exit with code 1 if anything is incomplete; just run them again (cached
+months are never re-fetched).
 
 ## Tests
 

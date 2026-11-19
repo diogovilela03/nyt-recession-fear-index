@@ -16,7 +16,9 @@ from typing import Any
 import requests
 
 from fearindex.data.cache import RawCache
-from fearindex.data.http import FetchResult, cached_get
+from fearindex.data.gdelt import gdelt_error
+from fearindex.data.http import cached_get
+from fearindex.data.pacing import Pacer, RetrySpec, fetch_with_retry
 
 NYT_ARCHIVE_URL = "https://api.nytimes.com/svc/archive/v1/{year}/{month}.json"
 NYT_MIN_INTERVAL_S = 12.5  # documented limit: 5 requests/minute
@@ -92,15 +94,6 @@ GDELT_WINDOWS = (
 )
 
 
-def gdelt_error(status_code: int, body: Any) -> str | None:
-    """GDELT returns errors as plain text with HTTP 200; anything that isn't JSON is an error."""
-    if status_code >= 400:
-        return f"HTTP {status_code}: {str(body)[:300]}"
-    if not isinstance(body, dict):
-        return f"non-JSON response: {str(body)[:300]}"
-    return None
-
-
 def summarise_gdelt_timeline(body: dict[str, Any]) -> dict[str, Any]:
     """Points, date span and totals per series (counts and tone only — no article content)."""
     series = []
@@ -126,6 +119,8 @@ def probe_gdelt(
     session: requests.Session, cache: RawCache, sleep: Sleep = time.sleep
 ) -> dict[str, Any]:
     results: dict[str, Any] = {}
+    pacer = Pacer(GDELT_MIN_INTERVAL_S, sleep)
+    retry = RetrySpec(GDELT_BACKOFF_S, GDELT_MAX_ATTEMPTS)
     for label, mode, start, end in GDELT_WINDOWS:
         params = {
             "query": GDELT_QUERY,
@@ -134,23 +129,11 @@ def probe_gdelt(
             "startdatetime": start,
             "enddatetime": end,
         }
-        res = _gdelt_get(session, cache, params, sleep)
+        res = fetch_with_retry(
+            session, cache, "gdelt", GDELT_DOC_URL, params, pacer, retry, gdelt_error
+        )
         results[label] = {"error": res.error} if res.error else summarise_gdelt_timeline(res.body)
     return results
-
-
-def _gdelt_get(
-    session: requests.Session, cache: RawCache, params: dict[str, Any], sleep: Sleep
-) -> FetchResult:
-    """Paced GET with backoff on HTTP 429 (rate limit); other errors return immediately."""
-    for attempt in range(GDELT_MAX_ATTEMPTS):
-        res = cached_get(session, cache, "gdelt", GDELT_DOC_URL, params, detect_error=gdelt_error)
-        if not res.from_cache:
-            sleep(GDELT_MIN_INTERVAL_S)
-        if res.status_code != 429 or attempt == GDELT_MAX_ATTEMPTS - 1:
-            return res
-        sleep(GDELT_BACKOFF_S)
-    return res  # pragma: no cover
 
 
 def _docs(body: Any) -> list[dict[str, Any]]:
