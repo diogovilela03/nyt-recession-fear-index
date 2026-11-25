@@ -273,6 +273,9 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 - Cleaning, desk/section allowlist, non-article removal, near-duplicate removal; trading-day assignment.
 - **Accept**: tests for holidays (e.g. 4 July midweek → next session), early closes (13:00 ET),
   DST transitions, weekend rollover; `funnel.json` produced; `articles.parquet` schema validated.
+- Done: 666,461 raw docs → 206,100 articles; all 2,975 sessions have articles (median 61). The
+  2026-01 Archive truncation is filled from the NYT Article Search API (`docs/PROBES.md`); 151
+  tests, 98% coverage. **Phase 2 complete 2026-11-19.**
 
 ### Phase 3 — Gold set
 - Write `docs/LABELLING_GUIDE.md` → **Diogo approves**. Draw 400; Streamlit labeller; label 60 dev

@@ -120,6 +120,47 @@ about 30 minutes.
   - **Fetch (2026-11-19):** 27/27 days complete; every day's pages added up to
     `metadata.hits`, with no errors.
 
+## Reference annotator provider — Llama 3.3 70B via DeepInfra ✅ (Phase 3)
+
+Desk research (2026-11-19); no gold-set text sent yet. **Approved by Diogo 2026-11-19:**
+`meta-llama/Llama-3.3-70B-Instruct` via DeepInfra (`reference.provider_approved` in
+`configs/gold.yaml`).
+
+- **Hugging Face router** (`router.huggingface.co`, docs/inference-providers/security): HF says it
+  does not store request or response bodies when routing and does not train on user data;
+  debugging logs are kept up to 30 days. It defers to each provider's own data policy and offers
+  no zero-retention switch. Account-level opt-outs at a provider (ZDR toggles) are not available
+  to us when HF holds the provider account, so only a provider's *default* policy counts.
+- **Who serves a ~70B model through HF** (live router list `router.huggingface.co/v1/models`,
+  2026-11-19; the model page's `inferenceProviderMapping` listed fewer providers):
+  Llama-3.3-70B-Instruct: deepinfra, groq, novita, parasail, akashml, cloudflare, coreweave,
+  featherless-ai; Qwen2.5-72B-Instruct: deepinfra, featherless-ai.
+- **Default policies, from each provider's own docs:**
+
+  | Provider | Inputs/outputs kept by default? | Training on API data | Serves ~70B via HF |
+  |---|---|---|---|
+  | DeepInfra (docs.deepinfra.com/account/data-privacy) | No: in memory only, not written to disk; request content not logged | No (except Google/Anthropic models) | Llama 3.3 70B, Qwen2.5-72B |
+  | Fireworks | No for open models (volatile memory) | not stated | none today |
+  | Groq | No by default; logs up to 30 days for abuse/reliability | not stated | Llama 3.3 70B |
+  | Cerebras | Privacy policy says inputs/outputs not retained | not stated | none today |
+  | Together | Yes (prompt storage on until an org admin opts out) | opt-in | none today |
+  | Nebius | Yes (kept for speculative decoding until ZDR is enabled) | No | none today |
+  | Scaleway, Novita, Featherless | could not be verified (pages refused automated fetch or were empty) | — | — |
+
+- **Choice:** `meta-llama/Llama-3.3-70B-Instruct` via **DeepInfra**, pinned in the request
+  (`model: "meta-llama/Llama-3.3-70B-Instruct:deepinfra"`, so the router never falls back to
+  another provider). HF commit `6f6073b4…` recorded as `model_rev` (weights are provider-hosted,
+  so the revision documents the model card, not the served bytes; DeepInfra may serve reduced
+  precision). Licence: Llama 3.3 Community License (gated on HF: the token's account must accept
+  it); outputs are used only for evaluation; the report credits "Built with Llama".
+- **Price** (router list, 2026-11-19): $0.10 / $0.32 per M input / output tokens. A full run is
+  ~0.44M input + ~6k output tokens, about $0.05. (Qwen2.5-72B on DeepInfra: ~$0.16; Llama 3.3
+  70B on Groq: ~$0.26.)
+- **Run rules (enforced in code):** at most 400 articles (the drawn gold set), one request at a
+  time, temperature 0, headline + abstract + section only (no date), prompt
+  `prompts/reference_annotator_v1.txt` (frozen; edits need a new version), labels stored as ids +
+  labels + model/prompt hashes only, no raw replies, errors without response bodies.
+
 ## Guardian Open Platform — dropped on its terms ❌ (revision 2)
 
 Probed first (numbers below kept for the record), then dropped once the terms were read (see

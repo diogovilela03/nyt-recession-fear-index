@@ -4,7 +4,7 @@ Scores US financial news for *recession fear* with open-source models, builds a 
 daily index, benchmarks FinBERT against theme-specific models on a hand-labelled gold set,
 and tests predictive power for returns and volatility. See [PLAN.md](PLAN.md) for the full design.
 
-> Status: **Phase 2** (text pipeline and calendar); Phases 0–1 complete.
+> Status: **Phase 3** (gold set); Phases 0–2 complete.
 
 ## Setup (Windows, Miniconda)
 
@@ -103,6 +103,71 @@ stage, no article text). Settings live in `configs/text.yaml`. No network needed
 
 ```bash
 conda run -n fearindex python -m fearindex build-articles
+```
+
+## Phase 3: gold set
+
+Labelling follows [docs/LABELLING_GUIDE.md](docs/LABELLING_GUIDE.md); the labeller refuses to start
+until the guide is approved (`labelling.guide_approved` in `configs/gold.yaml`). Everything stays
+local: the draw and the label log hold article ids, labels and your notes, never article text.
+
+```bash
+conda run -n fearindex python -m fearindex gold draw
+```
+
+Draws the 400 articles once (200 uniform, 200 keyword-enriched and stratified by quarter x
+section group) into `data/gold/draw_v1.parquet`, with design weights. A draw is never redone.
+
+```bash
+conda run -n fearindex python -m fearindex gold label
+```
+
+Opens the labeller at http://localhost:8501. Keys: `0` not relevant, `1` fear, `2` neutral/mixed,
+`3` no fear, `u` unsure, `b` back. Every click is saved to `data/gold/labels_v1.jsonl`.
+
+To label from a phone on the same Wi-Fi, start it with `--lan`. It prints a link with a fresh
+access code (the page shows nothing without it). Windows asks once to allow Python on private
+networks. Labels from both devices go to the same log; avoid labelling on both at once.
+
+```bash
+conda run -n fearindex python -m fearindex gold label --lan
+```
+
+```bash
+conda run -n fearindex python -m fearindex gold status
+```
+
+Fix the re-label set (any time; the pass opens 7 days after your first labels), re-label it
+blind, then compute Cohen's kappa:
+
+```bash
+conda run -n fearindex python -m fearindex gold relabel-set
+```
+
+```bash
+conda run -n fearindex python -m fearindex gold label --relabel
+```
+
+```bash
+conda run -n fearindex python -m fearindex gold agreement
+```
+
+Reference annotator (after `HF_TOKEN` is in `.env` and the provider is approved in
+`configs/gold.yaml`; see `docs/PROBES.md`). Try 3 articles first, then the rest; runs resume:
+
+```bash
+conda run -n fearindex python -m fearindex gold reference --limit 3
+```
+
+```bash
+conda run -n fearindex python -m fearindex gold agreement --against reference
+```
+
+Settle the disagreements blind (the two labels are shown as Option A / B, not as yours and the
+model's). Articles in the re-label set wait until you have re-labelled them:
+
+```bash
+conda run -n fearindex python -m fearindex gold label --adjudicate
 ```
 
 ## Tests

@@ -18,6 +18,7 @@ dependencies = [
     "typer>=0.12",
     "yfinance>=1.8,<2",
     "exchange_calendars>=4.13,<5",
+    "streamlit>=1.40,<2",
 ]
 
 [project.optional-dependencies]

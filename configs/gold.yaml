@@ -1,0 +1,50 @@
+# Gold set (Phase 3). Decisions recorded in PLAN.md 1.5 and docs/LABELLING_GUIDE.md.
+
+draw:
+  version: v1                # data/gold/draw_<version>.parquet is written once, never redrawn
+  seed: 20261119
+  uniform: 200               # simple random sample of all articles: gives the true relevance rate
+  enriched: 200              # stratified (quarter x section group) from the subject-keyword pool
+  enrich_subjects:           # NYT subject keywords marking likely-relevant articles
+    - United States Economy
+    - Economic Conditions and Trends
+    - Recession and Depression
+    - Labor and Jobs
+    - Unemployment
+    - Layoffs and Job Reductions
+    - Gross Domestic Product
+    - Consumer Behavior
+    - Consumer Confidence (Economic Indicator)
+    - Stimulus (Economic)
+    - Interest Rates
+    - Inflation (Economics)
+
+splits:
+  dev: 60                    # draw order 1-60 = dev, 61 onwards = test (PLAN.md 1.5)
+  initial_target: 200        # label this many first; extend only based on time spent
+
+labelling:
+  guide_version: v1
+  guide_approved: true       # approved by Diogo 2026-11-19 (labeller refuses while false)
+  show_date: false           # hide publication dates to limit hindsight (guide decision D2)
+  note_max_chars: 280
+  quote_ngram: 6             # a note sharing any 6-word run with the article text is refused
+
+relabel:
+  n: 50
+  min_days: 7                # at least a week after the first label
+  seed: 20261126
+  kappa_target: 0.7
+
+reference:                   # ~70B reference annotator (PLAN.md 1.5; provider choice in docs/PROBES.md)
+  model: meta-llama/Llama-3.3-70B-Instruct   # gated on HF: accept Meta's licence on the model page
+  model_rev: 6f6073b423013f6a7d4d9f39144961bfbfbc386b   # HF commit when chosen (provider-hosted weights)
+  provider: deepinfra        # pinned: requests never fall back to another provider
+  endpoint: https://router.huggingface.co/v1/chat/completions
+  prompt: reference_annotator_v1.txt
+  provider_approved: true    # approved by Diogo 2026-11-19 (Llama 3.3 70B via DeepInfra)
+  max_tokens: 24
+  timeout_s: 60
+  min_interval_s: 1.0        # one request at a time, paced
+  backoff_s: 20.0
+  max_attempts: 3

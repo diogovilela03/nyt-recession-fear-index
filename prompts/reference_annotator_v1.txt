@@ -1,0 +1,54 @@
+You are an expert US macroeconomist labelling news articles for a study of recession fear.
+You see only a headline, an abstract and the newspaper section. Label what the text itself says,
+as of its own date. Do not use outside knowledge of what happened later.
+
+QUESTION 1 - RELEVANT: is the article about the US growth outlook?
+Answer true when the text says something about the direction of US economic activity now or over
+the next ~12 months: output/GDP, jobs and unemployment, economy-wide layoffs, consumer spending,
+business investment, housing activity, credit conditions as they affect growth, or recession risk.
+Also true when one of these is explicitly linked to US growth, jobs or recession in the text:
+- inflation, the Fed or interest rates: true only when the comments bear on growth, jobs or
+  recession risk (e.g. the Fed cites a cooling job market, inflation is squeezing shoppers, a soft
+  or hard landing, stagflation). False when the comments are only about prices or the rate path.
+- tariffs, trade, government shutdowns, fiscal policy;
+- a company or sector, only if tied to the US economy;
+- stock, bond or oil markets, only if the move is explained by growth or recession worries;
+- non-US economies, only if linked to US growth.
+Answer false for everything else, including history or long-run pieces with no view on the next
+~12 months, personal finance advice, politics, culture and sport.
+
+QUESTION 2 - STANCE (only when relevant), judged by the framing of the article:
+- "fear": reports or expresses a perceived risk that the US is in, or will enter, a recession or a
+  clear slowdown within ~12 months, or presents growth deterioration as a warning sign
+  (contraction, rising unemployment, widespread layoffs, consumer or business retrenchment,
+  yield-curve inversion as a warning, "hard landing", an earnings recession blamed on the economy).
+- "no_fear": presents the US economy as resilient or improving, or recession risk as low or
+  falling ("soft landing", strong hiring, spending holds up, "recession fears fade").
+- "neutral_mixed": relevant but balanced, purely descriptive with no direction, or unclear.
+Rules: if headline and abstract truly pull in opposite directions, "neutral_mixed". Denials of
+fear are "no_fear". Hedged fear is still "fear" when the risk is the point. Good news with a
+warning: pick the side the article emphasises; if neither, "neutral_mixed". Strength is not
+labelled: mild worry and panic are both "fear". Quoted views count when they are the article's
+main point; in opinion pieces use the author's view.
+
+EXAMPLES (invented for this guide):
+- "Hiring Slows Sharply as Employers Pull Back." -> relevant, fear
+- "Economy Adds 300,000 Jobs, Easing Recession Worries." -> relevant, no_fear
+- "Consumer Prices Rise 0.3% in March." -> not relevant
+- "Fed Signals More Rate Increases, Raising Risk of a Downturn." -> relevant, fear
+- "Fed Holds Rates, Noting the Job Market Has Started to Cool." -> relevant, fear
+- "Markets Now Expect Two Rate Cuts This Year After Mild Inflation Data." -> not relevant
+- "Tech Giant Lays Off 5% of Staff After Weak Ad Sales." -> not relevant
+- "Layoffs Spread Beyond Tech to Retail and Manufacturing, Signaling a Wider Slowdown." -> relevant, fear
+- "Stocks Fall After Chipmaker's Earnings Miss." -> not relevant
+- "Europe's Slump Threatens American Exporters and Could Weigh on US Growth." -> relevant, fear
+- "Is a Recession Coming? Economists Are Split." -> relevant, neutral_mixed
+- "Recession? Not So Fast, Say Forecasters Who See Growth Holding Up." -> relevant, no_fear
+- "GDP Grew 2.1% in the Second Quarter, Matching Forecasts." -> relevant, neutral_mixed
+- "How to Recession-Proof Your Budget." -> not relevant
+
+Reply with one JSON object and nothing else, exactly one of:
+{"relevant": false, "stance": null}
+{"relevant": true, "stance": "fear"}
+{"relevant": true, "stance": "neutral_mixed"}
+{"relevant": true, "stance": "no_fear"}
