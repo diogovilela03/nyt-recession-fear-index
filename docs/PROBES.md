@@ -275,6 +275,40 @@ Neither terms page could be fetched automatically; Diogo pasted both in full. Re
 | Access page | Sentiment analysis and text/data mining require a commercial key | Confirms the above |
 | → | | **Dropped.** All 6 cached probe responses deleted 2026-11-18 (within 24 h); only counts kept |
 
+## Model E runtime — llama.cpp Vulkan on the GTX 1050 Ti ⚠️ (Phase 4, 2026-11-26)
+
+- **Model (Diogo's choice):** Qwen3.5-4B (Apache 2.0), fallback Qwen3-4B-Instruct-2507 (Apache
+  2.0). Qwen publishes no GGUF of either, so the weights are Unsloth's conversion
+  `unsloth/Qwen3.5-4B-GGUF` @ `e87f176479d0`, file `Qwen3.5-4B-Q4_K_M.gguf` (2.74 GB), stored in
+  git-ignored `tools/models/`.
+- **Runtime:** official llama.cpp Windows Vulkan build `b12600` (2026-11-20,
+  `llama-b12600-bin-win-vulkan-x64.zip`, SHA-256 verified against the GitHub release), in
+  git-ignored `tools/llama.cpp/`. Current CUDA builds need CUDA 12+, which driver 457.49 lacks;
+  the Vulkan build needs no driver change and lists the 1050 Ti (3.66 GB free).
+- **Offload limit:** loading with more than 16 of the model's layers on the GPU fails with
+  `vk::Queue::submit: ErrorDeviceLost` (VRAM is not the limit: 2.5 GiB of weights on a 4 GB card),
+  most likely the old driver's Vulkan support. 16 layers work.
+- **Speed (`llama-bench`, Q4_K_M):**
+
+  | GPU layers | Prompt (tokens/s) | Generation (tokens/s) |
+  |---|---|---|
+  | 0 | 121 | 7.4 |
+  | 8 | 128 | 9.6 |
+  | 12 | 132 | 10.2 |
+  | 16 | 132 | 11.7 |
+  | 20+ | device lost | — |
+
+- **What it means:** the gold set (≤ 400 articles) runs in well under an hour. Phase 5 (~45–60k
+  articles) needs the shared prompt prefix cached (llama-server prompt caching), so each article
+  costs only its own ~100 tokens plus a short answer: roughly 1–2 s per article, about one day
+  in total. A newer NVIDIA driver (580 series, still supports Pascal) would likely allow full
+  offload or the CUDA build and be several times faster; that is Diogo's call (system change).
+- **Driver kept (Diogo, 2026-11-26).** Scoring design that makes this fast enough: one request per
+  article, answer limited to **one token** (a letter A-D), class probabilities from that token's
+  log-probabilities, the ~900-token instructions cached by llama-server. Measured: **0.84 s per
+  article** with a warm cache (server start ~17 s); the 60 dev articles took 72 s. Phase 5 at
+  ~50k articles is therefore ~12 hours.
+
 ## GPU / PyTorch ✅
 
 - Driver 457.49 (CUDA 11.x only) → `torch==2.7.1+cu118`.

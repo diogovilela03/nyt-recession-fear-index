@@ -4,7 +4,7 @@ Scores US financial news for *recession fear* with open-source models, builds a 
 daily index, benchmarks FinBERT against theme-specific models on a hand-labelled gold set,
 and tests predictive power for returns and volatility. See [PLAN.md](PLAN.md) for the full design.
 
-> Status: **Phase 3** (gold set); Phases 0–2 complete.
+> Status: **Phase 3** (gold set: re-label pending) and **Phase 4** (models) in progress; Phases 0–2 complete.
 
 ## Setup (Windows, Miniconda)
 
@@ -169,6 +169,24 @@ model's). Articles in the re-label set wait until you have re-labelled them:
 ```bash
 conda run -n fearindex python -m fearindex gold label --adjudicate
 ```
+
+## Phase 4: models on the gold set
+
+Models A-D are Hugging Face classifiers (pinned in `configs/models.yaml`, loaded from the local
+cache). Model E is Qwen3.5-4B run by a local llama.cpp server: put the official Vulkan build in
+`tools/llama.cpp/b12600/` and the GGUF in `tools/models/qwen3.5-4b/` (see `docs/PROBES.md`).
+Scores hold probabilities only and resume where they stopped.
+
+```bash
+conda run -n fearindex python -m fearindex score gold -m A -m B -m C -m D -m E --split dev
+```
+
+```bash
+conda run -n fearindex python -m fearindex evaluate gold --split dev
+```
+
+The test split is locked: `--split test --final` is refused until Phase 3 is closed, and every
+final run is logged in `data/processed/final_runs.jsonl`.
 
 ## Tests
 

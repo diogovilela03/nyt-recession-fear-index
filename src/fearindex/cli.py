@@ -14,6 +14,7 @@ from fearindex import news_probes, probes
 from fearindex.cli_build import build_articles_cmd
 from fearindex.cli_fetch import fetch_app
 from fearindex.cli_gold import gold_app
+from fearindex.cli_score import evaluate_app, score_app
 from fearindex.config import Settings
 from fearindex.data.cache import RawCache
 
@@ -31,6 +32,8 @@ probe_app = typer.Typer(
 app.add_typer(probe_app, name="probe")
 app.add_typer(fetch_app, name="fetch")
 app.add_typer(gold_app, name="gold")
+app.add_typer(score_app, name="score")
+app.add_typer(evaluate_app, name="evaluate")
 app.command("build-articles")(build_articles_cmd)
 
 

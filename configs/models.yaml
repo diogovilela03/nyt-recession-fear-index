@@ -1,0 +1,53 @@
+# Phase 4 models (PLAN.md 1.4). Revisions are pinned HF commits; changing one is a new score set.
+
+scoring:
+  batch_size: 32
+  max_length: 256            # tokens; headline + abstract fit well inside this
+  device: auto               # cuda when available, else cpu (never assumed)
+
+evaluation:
+  baseline: A                # paired tests are against FinBERT (PLAN.md Phase 4)
+  n_boot: 2000
+  seed: 20261125
+
+tone:                        # A-C: general tone classifiers; label names map to the stance classes
+  A:
+    name: finbert
+    hf_id: ProsusAI/finbert
+    revision: 0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031
+    labels: {negative: fear, neutral: neutral_mixed, positive: no_fear}
+  B:
+    name: finbert_tone
+    hf_id: yiyanghkust/finbert-tone
+    revision: 4921590d3c0c3832c0efea24c8381ce0bda7844b
+    labels: {negative: fear, neutral: neutral_mixed, positive: no_fear}
+  C:
+    name: distilroberta_fin
+    hf_id: mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis
+    revision: ae0eab9ad336d7d548e0efe394b07c04bcaf6e91
+    labels: {negative: fear, neutral: neutral_mixed, positive: no_fear}
+
+zeroshot:                    # D: NLI zero-shot on the theme (relevance + three stance hypotheses)
+  D:
+    name: deberta_zeroshot
+    hf_id: MoritzLaurer/deberta-v3-large-zeroshot-v2.0
+    revision: cf44676c28ba7312e5c5f8f8d2c22b3e0c9cdae2
+    hypotheses: zeroshot_hypotheses_v1.yaml   # in prompts/; developed on the dev split only
+    entailment_label: entailment
+
+llm:                         # E: small instruct LLM via llama.cpp (docs/PROBES.md "Model E runtime")
+  E:
+    name: qwen35_4b
+    hf_id: unsloth/Qwen3.5-4B-GGUF
+    revision: e87f176479d0855a907a41277aca2f8ee7a09523
+    gguf: tools/models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf
+    base_model: Qwen/Qwen3.5-4B
+    fallback: unsloth/Qwen3-4B-Instruct-2507-GGUF   # Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+    runtime: tools/llama.cpp/b12600
+    gpu_layers: 16           # more loses the Vulkan device on driver 457.49
+    device: Vulkan0
+    prompt: llm_stance_v1.txt  # single-letter answer; probabilities from the letter log-probs
+    port: 8090
+    context: 4096
+    top_logprobs: 20
+    timeout_s: 120

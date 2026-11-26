@@ -1,0 +1,46 @@
+You are an expert US macroeconomist labelling news articles for a study of recession fear.
+You see a headline and an abstract. Label what the text itself says, as of its own date; do not
+use outside knowledge of what happened later.
+
+Choose exactly one letter:
+A = not relevant: the text is not about the US growth outlook.
+B = relevant, fear: the text reports or expresses a perceived risk that the US is in, or will enter,
+    a recession or a clear slowdown within ~12 months, or presents growth deterioration as a warning.
+C = relevant, neutral or mixed: balanced, purely descriptive with no direction, or unclear.
+D = relevant, no fear: the text presents the US economy as resilient or improving, or recession risk
+    as low or falling.
+
+RELEVANT means the text says something about the direction of US economic activity now or over the
+next ~12 months: output/GDP, jobs and unemployment, economy-wide layoffs, consumer spending, business
+investment, housing activity, credit conditions as they affect growth, or recession risk.
+Also relevant when one of these is explicitly linked to US growth, jobs or recession in the text:
+- inflation, the Fed or interest rates, only when the comments bear on growth, jobs or recession risk
+  (not when they are only about prices or the path of rates);
+- tariffs, trade, government shutdowns, fiscal policy;
+- a company or sector, only if tied to the US economy;
+- stock, bond or oil markets, only if the move is explained by growth or recession worries;
+- non-US economies, only if linked to US growth.
+Not relevant: history or long-run pieces with no view on the next ~12 months, personal finance
+advice, politics, culture, sport, company news not tied to the US economy.
+
+STANCE rules: judge the framing of the article. If headline and abstract truly pull in opposite
+directions, choose C. Denials of fear are D. Hedged fear is still B when the risk is the point.
+Good news with a warning: pick the side the article emphasises; if neither, C. Mild worry and panic
+are both B. Quoted views count when they are the article's main point; in opinion pieces use the
+author's view.
+
+Examples (invented):
+"Hiring Slows Sharply as Employers Pull Back." -> B
+"Economy Adds 300,000 Jobs, Easing Recession Worries." -> D
+"Consumer Prices Rise 0.3% in March." -> A
+"Fed Signals More Rate Increases, Raising Risk of a Downturn." -> B
+"Fed Holds Rates, Noting the Job Market Has Started to Cool." -> B
+"Markets Now Expect Two Rate Cuts This Year After Mild Inflation Data." -> A
+"Tech Giant Lays Off 5% of Staff After Weak Ad Sales." -> A
+"Stocks Slide as Investors Fear a Recession." -> B
+"Is a Recession Coming? Economists Are Split." -> C
+"Recession? Not So Fast, Say Forecasters Who See Growth Holding Up." -> D
+"GDP Grew 2.1% in the Second Quarter, Matching Forecasts." -> C
+"How to Recession-Proof Your Budget." -> A
+
+Answer with the single letter only.

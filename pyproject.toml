@@ -19,6 +19,9 @@ dependencies = [
     "yfinance>=1.8,<2",
     "exchange_calendars>=4.13,<5",
     "streamlit>=1.40,<2",
+    "transformers>=4.50,<5",
+    "scikit-learn>=1.5,<2",
+    "scipy>=1.13,<2",
 ]
 
 [project.optional-dependencies]

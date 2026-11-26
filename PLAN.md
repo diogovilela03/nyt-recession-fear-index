@@ -288,6 +288,16 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 - Score the **test split once** with frozen configs.
 - **Accept**: metrics table (relevance F1, stance macro-F1, Brier, calibration error, Spearman) with
   bootstrap CIs; paired tests vs FinBERT; reliability diagrams; A–C both ways (all vs relevant-only).
+- Implementation notes (2026-11-26): E = **Qwen3.5-4B** (Apache 2.0, Diogo's choice; fallback
+  Qwen3-4B-Instruct-2507), Q4_K_M via the llama.cpp **Vulkan** build with 16 GPU layers (driver
+  457.49 kept; docs/PROBES.md). Two deviations from 1.4, both for speed and calibration on this
+  hardware: E answers with **one letter** (A not relevant, B fear, C neutral/mixed, D no fear) and
+  its probabilities come from that token's log-probs, instead of a JSON object with confidence,
+  sectors and rationale (sectors move to Phase 8 as a separate pass on relevant articles only);
+  few-shot examples are the guide's **invented** cases, not dev articles, so no NYT text sits in a
+  prompt file. The dev split has only 9 human-relevant articles, so dev is a sanity check, not a
+  basis for fine prompt tuning; labelling draw orders 201-400 (all test) would sharpen the test
+  estimates.
 
 ### Phase 5 — Full-corpus scoring (two-stage)
 - A–D on every filtered article; E on the D-ranked most-relevant articles, capped per trading

@@ -1,0 +1,8 @@
+# Model D hypotheses, v1 (written from docs/LABELLING_GUIDE.md v1 before looking at any scores).
+# Changes are a new version file; tuning uses the dev split only.
+
+relevance: This text is about the outlook for the US economy, jobs or a recession.
+stance:
+  fear: This text warns that the US economy is weakening or heading into a recession.
+  neutral_mixed: This text gives a balanced or mixed view of where the US economy is heading.
+  no_fear: This text says the US economy is strong or that the risk of a recession is falling.

@@ -9,8 +9,8 @@
 
 /*.pdf
 
-# Model weights and caches
-models/
+# Model weights and caches (root only, so the package's src/fearindex/models/ code is NOT ignored)
+/models/
 *.gguf
 *.safetensors
 *.bin
@@ -43,3 +43,6 @@ Thumbs.db
 # Logs
 logs/
 *.log
+
+# local third-party binaries (llama.cpp) and model weights
+tools/
