@@ -173,6 +173,17 @@ site (separate repo, out of scope here).
 - **S1 equity timing**: SPY when fear z < threshold, otherwise T-bills (`DTB3`).
 - **S2 vol timing**: SVXY (short vol) when fear is low and not rising; otherwise flat (variant: VXX).
 - Daily and weekly rebalancing variants.
+- **Same-day-close execution variant** (added 2026-11-27, owner-approved): the index is rebuilt
+  with the session bucket ending 30 minutes before the close (15:30 ET; 12:30 ET on early-close
+  days), so news after 15:30 rolls to the next session; λ is refitted in-sample with the same
+  procedure; the signal trades at **that session's close** (a market-on-close order) instead of
+  t+1. It tests whether cutting the ~1-day delay on pre-market and intraday news improves the
+  risk-adjusted metrics. The VIX-driven benchmark gets the same timing (VIX known by 15:30 is not
+  in daily data, so it uses the previous close) so the comparison stays fair. It counts as extra
+  variants in the deflated Sharpe ratio. Minute-level execution after each article was
+  considered and set aside: NYT is rarely first with market news, single articles rarely move
+  the S&P, the APIs are not a live feed, and `published_et` is the first web publication while
+  the scored headline/abstract may be a later revision (look-ahead at minute scale).
 - **Benchmarks**: buy-and-hold; **the same rules driven by VIX instead of fear** (the key
   comparison); a few hundred random signals with matched turnover.
 - **Costs**: 1 bp per side SPY, 10 bp SVXY/VXX. Sensitivity: SPY 0/1/5 bp, SVXY/VXX 5/10/20 bp.
@@ -378,8 +389,13 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 ### Phase 9 — Backtests
 - S1, S2 (daily and weekly), benchmarks (buy-and-hold, VIX-driven, random), costs + sensitivity,
   deflated Sharpe ratio.
+- Same-day-close variant (1.8): a configurable bucket cutoff (default 30 min before the close)
+  for the Phase 6 aggregation, a rebuilt index, and S1/S2 trading at close t; results reported
+  side by side with the t+1 versions.
 - **Accept**: backtest accounting unit tests (known-answer series, costs on turnover, no same-bar
-  execution — signal at close t trades at close t+1 or open t+1); the number of variants tried is logged.
+  execution — signal at close t trades at close t+1 or open t+1; for the same-day-close variant,
+  only news before the cutoff enters the session-t signal, checked by a truncation test on
+  article timestamps); the number of variants tried is logged.
 
 ### Phase 10 — Report and exports
 - `notebooks/report.ipynb` (validation-report structure), `docs/METHODS.md` (intuition + formula +
