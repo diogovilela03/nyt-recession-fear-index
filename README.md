@@ -4,7 +4,9 @@ Scores US financial news for *recession fear* with open-source models, builds a 
 daily index, benchmarks FinBERT against theme-specific models on a hand-labelled gold set,
 and tests predictive power for returns and volatility. See [PLAN.md](PLAN.md) for the full design.
 
-> Status: **Phase 3** (gold set: re-label pending) and **Phase 4** (models) in progress; Phases 0–2 complete.
+> Status: Phases 0–10 built. Pending, by design: closing the gold set (Phase 3 re-labels and
+> adjudications), then the one-time gold test-split run and the one-time out-of-sample run
+> (`evaluate market --final`). Until then every result is in-sample.
 
 ## Setup (Windows, Miniconda)
 
@@ -13,7 +15,7 @@ conda env create -f environment.yml
 ```
 
 ```bash
-conda run -n fearindex python -m pip install -e ".[dev]"
+conda run -n fearindex python -m pip install -e ".[dev,report]"
 ```
 
 PyTorch, CUDA 11.8 build (the GTX 1050 Ti driver 457.x supports CUDA 11.x only):
@@ -282,6 +284,56 @@ conda run -n fearindex python -m fearindex backtest
 ```
 
 `backtest` is in-sample only; the out-of-sample backtests run inside `evaluate market --final`.
+
+## Phase 10: report and exports
+
+`notebooks/report.ipynb` is the validation report. It reads cached artifacts only (no network,
+no models, no article text); [docs/METHODS.md](docs/METHODS.md) explains every technique. The
+website exports go to `data/exports/v1/` with a manifest (data cut-off, git commit, model and
+prompt versions, results status).
+
+```bash
+conda run -n fearindex python -m fearindex report events
+```
+
+`report events` proposes about 30 event candidates by a fixed rule (fear peaks and troughs, at
+most one per month) into `data/processed/events_candidates.json`. Review that file locally: set
+`"approved": true` and write a short `"note"` for the events to publish (at most 30). Only
+approved events, each with one headline and link, reach the exports.
+
+```bash
+conda run -n fearindex python -m fearindex report exports
+```
+
+```bash
+conda run -n fearindex python -m fearindex report notebook
+```
+
+```bash
+conda run -n fearindex python -m fearindex report licence-check
+```
+
+The licence check fails if any NYT headline or abstract text appears in a git-tracked file,
+the exports or the notebook (approved event headlines aside). Run it before every push.
+
+## Reproducing everything
+
+From a fresh clone with `.env` filled in, run in order (each step resumes if interrupted):
+
+1. `fetch nyt`, `fetch nyt-search`, `fetch gdelt`, `fetch fred`, `fetch prices`
+2. `build-articles`
+3. Gold set: `gold draw`, `gold label`, `gold relabel-set`, `gold label --relabel`,
+   `gold reference`, `gold agreement --against reference`, `gold label --adjudicate`
+4. `score gold -m A -m B -m C -m D -m E -m E8 --split dev`, then `evaluate gold --split dev`
+5. `score corpus -m D -m A -m B -m C`, `score stage2-plan`, `score stage2 -m E`
+6. `aggregate`, `aggregate --same-day`
+7. `evaluate market`, `score sectors`, `evaluate sectors`, `backtest`
+8. Once, after the gold set closes: `score gold ... --split test --final`,
+   `evaluate gold --split test --final`, then `evaluate market --final --primary <best model>`
+9. `report events` (then review), `report exports`, `report notebook`, `report licence-check`
+
+Each is `conda run -n fearindex python -m fearindex <command>`. Every derived file rebuilds from
+`data/raw/` + `configs/` + this sequence.
 
 ## Tests
 

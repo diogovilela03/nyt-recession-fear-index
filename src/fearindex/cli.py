@@ -17,6 +17,7 @@ from fearindex.cli_build import build_articles_cmd
 from fearindex.cli_fetch import fetch_app
 from fearindex.cli_gold import gold_app
 from fearindex.cli_market import market_cmd
+from fearindex.cli_report import report_app
 from fearindex.cli_score import evaluate_app, score_app
 from fearindex.cli_sectors import evaluate_sectors_cmd, score_sectors_cmd
 from fearindex.config import Settings
@@ -41,6 +42,7 @@ app.add_typer(score_app, name="score")
 evaluate_app.command("market")(market_cmd)
 evaluate_app.command("sectors")(evaluate_sectors_cmd)
 app.add_typer(evaluate_app, name="evaluate")
+app.add_typer(report_app, name="report")
 app.command("build-articles")(build_articles_cmd)
 app.command("aggregate")(aggregate_cmd)
 app.command("backtest")(backtest_cmd)

@@ -557,6 +557,29 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   coverage ≥ 80%; README reproduces everything from `.env` + a CLI sequence; **a licence check
   confirms no NYT text or abstracts in the repo, exports or notebook outputs** (only IDs, derived
   numbers and the 20–30 event headlines with links).
+- Implementation notes (2026-11-27; `configs/report.yaml`):
+  - **Notebook:** `fearindex.report.notebook_build` is its source. `report notebook` rebuilds it
+    and executes it in place (about 9 s): status of the final runs, data funnel, gold-set
+    metrics, the index chart, validation, H1 and the other Phase 7 tests, sectors and H2,
+    backtests, limitations. Out-of-sample sections show *pending* until `market_oos` is
+    logged. Owner-approved dependencies: matplotlib, nbformat, nbclient and ipykernel (the
+    `report` extra).
+  - **Exports** in `data/exports/v1/`: currently 4.4 MB, marked "in-sample only (final run
+    pending)". Each results file holds in-sample and out-of-sample blocks; the second is empty
+    until the final run. The manifest records the news window, market snapshot, in/out-of-sample
+    dates, final runs logged, model ids and prompt versions, git commit and dirty flag, and file
+    hashes. Rebuild after the final run.
+  - **Events (owner decision):** a fixed rule proposes candidates. These are the 20 highest and
+    10 lowest sessions of E's fear z-score, at least 30 days apart, each with its most fearful
+    (or least fearful) relevant article. They go to `data/processed/events_candidates.json`
+    (27 now; three picked sessions had no relevant article). The owner approves events and
+    writes notes locally; only approved ones (≤ 30, https links) are exported. No headline was
+    shown in chat.
+  - **Licence check:** 8-word shingles of every headline and abstract, plus whole headlines of
+    5+ words, looked up in each line, quoted string and CSV field (a test caught that headlines
+    stored as JSON values were otherwise missed). It scans git-tracked files, `data/exports/**`
+    and `notebooks/*.ipynb`. A positive control on real data caught 197/197 sampled abstracts
+    and 192/192 headlines, and flagged nothing in clean text. Current state: **passes**.
 
 **After Phase 10 (not part of this plan's implementation)**: Diogo creates the public GitHub repo
 (after key rotation); website integration in the Flask repo.

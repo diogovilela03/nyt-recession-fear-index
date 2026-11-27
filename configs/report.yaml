@@ -1,0 +1,18 @@
+# Phase 10 (PLAN 1.11 and Phase 10): exports, events and the licence check.
+
+exports_version: v1           # data/exports/<version>/
+max_export_mb: 20
+
+events:
+  model: E                    # events are picked on this model's filtered index
+  peaks: 20                   # highest-fear sessions (z-score), at most one per gap window
+  troughs: 10                 # lowest-fear sessions
+  min_gap_days: 30
+  max_published: 30           # CLAUDE.md: at most ~20-30 event headlines may be shown
+
+licence:
+  shingle_words: 8            # flag any run of 8 consecutive words found in an NYT headline or abstract
+  min_headline_words: 5       # and any whole headline of at least this many words
+  scan_globs:                 # beyond git-tracked files
+    - data/exports/**/*
+    - notebooks/*.ipynb
