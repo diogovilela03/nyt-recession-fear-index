@@ -381,6 +381,43 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   Holm correction, external validation (VIX, EPU, GDELT recession attention).
 - **Accept**: H1 result recorded **whatever the outcome**; out-of-sample period touched once, with
   a logged timestamp; all tests reproducible from cached inputs.
+- Method notes (2026-11-27; `configs/evaluation.yaml`, `evaluate market`):
+  - **Two modes.** Default = in-sample: market and index rows after 2022-12-31 are dropped
+    before any target is built, so a target whose window crosses the cut is left out; HAR
+    forecasts are fitted on an expanding window from 2015 and scored on 2019–2022 (a
+    pseudo-out-of-sample check, the in-sample stand-in for H1). `--final --primary <model>` =
+    the out-of-sample run: refused until the final gold test-split evaluation is logged (that
+    picks the primary model), refused if a market final run is already logged, logged in
+    `final_runs.jsonl` on success (a run that crashes is not logged).
+  - Signal = the filtered index divided by its in-sample SD (coefficients per 1 SD of fear).
+  - Targets from the close of t: log returns t→t+h (^GSPC, GLD, TLT); realised variance = mean
+    daily variance over t+1..t+h on dividend-adjusted SPY OHLC; ΔVIX = VIX_{t+h} − VIX_t (FRED).
+    Daily variances are floored at (1 bp)² (only bites on close-to-close, 5 zero days).
+  - Return and ΔVIX regressions: controls r_t, VIX_t, T10Y3M, BAA10Y; Newey–West lags
+    max(h, 5); rank IC reported alongside.
+  - HAR in logs (1/5/22-session components + log VIX²), level forecast via **Duan smearing**.
+    The normal-theory exp(s²/2) correction was tried first and rejected: log squared returns
+    are strongly left-skewed, so it over-forecasts and any extra regressor that trims s² looked
+    like a gain (DM ≈ 10 on 1-day close-to-close for every model; ≈ 3 after the fix).
+  - Diebold–Mariano on QLIKE, Newey–West (h−1 lags), Harvey–Leybourne–Newbold correction,
+    one-sided (fear forecasts better). Granger: daily changes of the index vs SPX returns, log
+    daily variance and daily ΔVIX, 5 lags, F-test, both directions.
+  - Holm within each model over its 32 exploratory tests; H1 is never adjusted.
+  - External validation: index vs VIX and vs a trailing 22-session mean of EPU; attention share
+    vs GDELT (2017+, missing days excluded); agreement matrix across models.
+- In-sample results (2015–2022; forecasts scored 2019–2022), recorded as they came:
+  - **Pseudo-H1 (5-day, GK + gap): no model improves on HAR + VIX.** DM: B +1.20 (p 0.11),
+    D +0.15, A 0.00, C −0.84, E −1.88 (E's forecasts are worse).
+  - 1-day realised variance: B's fear improves forecasts after Holm (GK, GK + gap, close-to-
+    close), and in the fitted HAR the fear coefficient is *negative* for B and D (more news fear
+    → lower next-day variance than HAR + VIX imply; consistent with VIX already pricing the
+    fear and overshooting). Exploratory.
+  - Returns (SPX, GLD, TLT, 1 and 5 days): nothing (all |t| < 1.4).
+  - ΔVIX: E's fear predicts VIX rising over 1 and 5 days (t 2.7, 2.9; Holm p 0.2, 0.1).
+  - Granger: market → fear is stronger than fear → market for every model (only D's
+    SPX-returns → fear survives Holm): the news reacts to the market more than it leads it.
+  - Validation: correlation with VIX highest for E (0.59) and D (0.58); with EPU highest for D
+    (0.77); NYT attention vs GDELT 0.40. Models agree at 0.58–0.85 in levels.
 
 ### Phase 8 — Sectors
 - Sector extraction (E, plus D zero-shot for the rest), keyword cross-check, weekly sector series, H2 test.

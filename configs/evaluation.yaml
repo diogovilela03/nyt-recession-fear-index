@@ -1,0 +1,38 @@
+# Phase 7 (PLAN 1.7): market evaluation of each model's daily index.
+# Every choice here is fixed before the out-of-sample run; in-sample mode never loads market or
+# index rows after in_sample_end, so targets whose window crosses it are left out.
+
+in_sample_end: 2022-12-31
+pseudo_oos_start: 2019-01-01  # in-sample forecast check: expanding fits from 2015, scored 2019-2022
+oos_start: 2023-01-01         # the out-of-sample period, read only by the single logged --final run
+oos_end: 2026-10-31
+
+models: [A, B, C, D, E]
+signal: kalman                # the filtered index (Phase 6); never the smoothed one
+attention_model: D            # attention share comes from D in every daily file
+
+market:
+  spx: "^GSPC"                # return target and r_t control
+  spy: SPY                    # OHLC for realised variance
+  other_returns: [GLD, TLT]
+  vix: VIXCLS                 # FRED; the VIX_t control and the delta-VIX targets
+  curve: T10Y3M               # term-spread control
+  credit: BAA10Y              # credit-spread control (PLAN 1.3)
+  epu: USEPUINDXD             # external validation (primary independent news benchmark)
+  max_fill: 5                 # sessions a missing FRED value may be carried forward (causal)
+
+horizons:
+  returns: [1, 5]
+  vol: [1, 5, 22]
+  vix: [1, 5, 22]
+
+rv_estimators: [gk_gap, gk, cc]  # primary first: Garman-Klass + squared overnight gap
+hac_min_lags: 5                  # Newey-West lags = max(horizon, this)
+har_windows: [1, 5, 22]          # daily, weekly, monthly HAR components
+
+h1:                              # the pre-registered primary hypothesis
+  estimator: gk_gap
+  horizon: 5
+
+granger_lags: 5
+validation_window: 22            # trailing sessions for EPU smoothing and change correlations

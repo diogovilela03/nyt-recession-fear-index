@@ -225,6 +225,26 @@ conda run -n fearindex python -m fearindex aggregate
 
 It writes `data/processed/daily_<model>.parquet` and `data/processed/aggregation_params.json`.
 
+## Phase 7: market evaluation
+
+Predictive regressions (returns and ΔVIX, Newey–West errors), HAR + VIX realised-volatility
+forecasts with and without fear (QLIKE, Diebold–Mariano), Granger tests in both directions,
+Holm correction and external validation against VIX, EPU and GDELT
+(`configs/evaluation.yaml`). The default run uses in-sample data only (2015–2022):
+
+```bash
+conda run -n fearindex python -m fearindex evaluate market
+```
+
+The out-of-sample period (2023-01 → 2026-10) is read once, by a logged final run that is refused
+until the final gold test-split evaluation has picked the primary model:
+
+```bash
+conda run -n fearindex python -m fearindex evaluate market --final --primary <model>
+```
+
+Outputs go to `data/processed/eval/market_<insample|oos>*.{json,parquet}`.
+
 ## Tests
 
 ```bash
