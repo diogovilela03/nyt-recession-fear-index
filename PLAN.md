@@ -534,6 +534,21 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   in T-bills.
 - Not added: the fear-vs-VIX gap, fear as a filter on VIX signals, and stress-period
   conditioning (macro data close to the CLAUDE.md line). Candidates only if 9b shows something.
+- In-sample results (2016–2022; recorded as they came; **a consistency check only, since these
+  rules were chosen after seeing this period**). The Phase 9 rows and their random paths are
+  unchanged; only the deflated Sharpe moved, because the trial count is now 130.
+  - **C1 (SPY after fear peaks):** Sharpe A 0.84, B 0.92, C 0.60, D 1.12, E 0.90; VIX 0.45;
+    SPY buy-and-hold 0.60. Max drawdown −10% to −22% (SPY −34%). CAGR 8–13%, while in SPY only
+    22–37% of days. Beats 78–99% of turnover-matched random paths (VIX 63%).
+  - **C2 (SVXY after fear peaks):** A 0.52, B 0.65, C 0.38, D 0.90, E 0.78; VIX 0.28. Max
+    drawdown −20% to −35% (SVXY −78%).
+  - **Deflated Sharpe at most 0.65** (D's C1), short of 0.95: not significant once 130
+    variants are counted.
+  - **The result rests on very few episodes.** 4–11 entries per model in seven years. SPY
+    return earned in 2020 alone (the COVID rebound) is 34–47 points, and in 2019 (after the
+    late-2018 sell-off) 12–25 points; 2018 itself loses 4–8 points. Effectively two rebounds
+    carry it. The out-of-sample period (SVB 2023, the 2024 Sahm-rule scare, the 2025 tariff
+    shock) is the real test.
 
 ### Phase 10 — Report and exports
 - `notebooks/report.ipynb` (validation-report structure), `docs/METHODS.md` (intuition + formula +

@@ -4,6 +4,8 @@
     S2  SVXY while z < low_below and z_t - z_{t-w} <= 0 (fear low, not rising); otherwise
         T-bills, or VXX in the VXX variant (cash while VXX doesn't exist yet).
 
+    C1  (Phase 9b) SPY for 22 sessions after fear peaks and starts to ease; C2 the same in SVXY.
+
 `z` is a causal signal known at each session's close: the expanding z-score of a filtered index
 (or of VIX for the benchmark). Sessions without a signal hold cash. Weekly rebalancing decides
 on a week's last session only and keeps that choice through the next week.
@@ -38,6 +40,15 @@ def s2(z: pd.Series, low_below: float, window: int, short_vol: str, alt: str, al
     choice = pd.Series(np.where(calm, short_vol, other), index=z.index).where(z.notna())
     assets = [short_vol] if alt == CASH else [short_vol, alt]
     return _weights(choice, assets)
+
+
+def contrarian(z: pd.Series, trigger_above: float, window: int, hold: int, asset: str):
+    """Phase 9b: `asset` for `hold` sessions after each trigger (z > trigger_above and
+    z_t < z_{t-window}; a new trigger restarts the count), cash otherwise."""
+    trigger = ((z > trigger_above) & (z < z.shift(window))).astype(float)
+    on = trigger.rolling(hold, min_periods=1).max() > 0
+    choice = pd.Series(np.where(on, asset, CASH), index=z.index).where(z.notna() | on)
+    return _weights(choice, [asset])
 
 
 def weekly(targets: pd.DataFrame, week_end: str) -> pd.DataFrame:

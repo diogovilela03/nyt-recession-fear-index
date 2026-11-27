@@ -27,6 +27,12 @@ s2:
   low_below: 0.0              # SVXY only while z < this ...
   rising_window: 5            # ... and z_t - z_{t-5} <= 0
 
+contrarian:                   # Phase 9b (PLAN), pre-registered 2026-11-27 before any run
+  trigger_above: 1.0          # trigger: z > this ...
+  falling_window: 5           # ... and z_t < z_{t-5}
+  hold_sessions: 22           # C1 holds SPY, C2 SVXY, for 22 sessions after a trigger
+                              # (daily decisions, next-close execution only)
+
 rebalance: [daily, weekly]    # weekly: decide on a week's last session, hold for the next week
 week_end: W-FRI
 

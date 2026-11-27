@@ -15,6 +15,7 @@ from fearindex.backtest.runner import (
     _lag,
     buy_and_hold,
     in_sample,
+    is_contrarian,
     random_benchmark,
     run_variant,
     strategy_names,
@@ -25,17 +26,27 @@ VIX = "VIX"
 
 
 def fear_variants(models, cfg: BacktestConfig) -> list[Variant]:
+    """Every (model, strategy, rebalance, timing); the Phase 9b contrarian rules are daily and
+    next-close only, as pre-registered."""
     return [
         Variant(m, s, r, t)
         for m in models
         for s in strategy_names(cfg)
         for r in cfg.rebalance
         for t in (NEXT_CLOSE, SAME_DAY)
+        if not is_contrarian(s) or (r == "daily" and t == NEXT_CLOSE)
     ]
 
 
 def primary_strategy(cfg: BacktestConfig) -> tuple[str, str]:
     return (f"s1_z{cfg.s1.threshold:g}", "s2_cash")
+
+
+def random_pairs(cfg: BacktestConfig) -> list[tuple[str, str]]:
+    """(strategy, traded asset) pairs that get turnover-matched random benchmarks."""
+    a = cfg.assets
+    s1, s2 = primary_strategy(cfg)
+    return [(s1, a.equity), (s2, a.short_vol), ("c1_spy", a.equity), ("c2_svxy", a.short_vol)]
 
 
 def _metrics_row(variant: Variant, kind: str, result, rets, cfg, sample) -> dict:
@@ -91,27 +102,27 @@ def _add_vix_gap(table: pd.DataFrame) -> pd.DataFrame:
 def random_table(kept, models, rets, cfg: BacktestConfig, sample) -> pd.DataFrame:
     rng = np.random.default_rng(cfg.random.seed)
     rows = []
-    for model in [*models, VIX]:
-        for strategy, asset in zip(
-            primary_strategy(cfg), (cfg.assets.equity, cfg.assets.short_vol), strict=True
-        ):
-            v = Variant(model, strategy, "daily", NEXT_CLOSE)
-            result, targets = kept[v.id]
-            sharpes = random_benchmark(
-                targets, asset, rets, cfg, _lag(NEXT_CLOSE, cfg), sample, rng
-            )
-            own = metrics.sharpe(in_sample(result, sample)["net"] - rets[CASH], cfg.trading_days)
-            rows.append(
-                {
-                    "variant": v.id,
-                    "sharpe": own,
-                    "random_mean": float(np.nanmean(sharpes)),
-                    "random_p5": float(np.nanpercentile(sharpes, 5)),
-                    "random_p95": float(np.nanpercentile(sharpes, 95)),
-                    "share_random_below": float(np.mean(sharpes < own)),
-                    "n": len(sharpes),
-                }
-            )
+    pairs = random_pairs(cfg)
+    # Phase 9's primary pairs first, then 9b's: one random stream, so adding 9b leaves the
+    # earlier rows' random paths unchanged.
+    order = [(m, s, a) for m in [*models, VIX] for s, a in pairs[:2]]
+    order += [(m, s, a) for m in [*models, VIX] for s, a in pairs[2:]]
+    for model, strategy, asset in order:
+        v = Variant(model, strategy, "daily", NEXT_CLOSE)
+        result, targets = kept[v.id]
+        sharpes = random_benchmark(targets, asset, rets, cfg, _lag(NEXT_CLOSE, cfg), sample, rng)
+        own = metrics.sharpe(in_sample(result, sample)["net"] - rets[CASH], cfg.trading_days)
+        rows.append(
+            {
+                "variant": v.id,
+                "sharpe": own,
+                "random_mean": float(np.nanmean(sharpes)),
+                "random_p5": float(np.nanpercentile(sharpes, 5)),
+                "random_p95": float(np.nanpercentile(sharpes, 95)),
+                "share_random_below": float(np.mean(sharpes < own)),
+                "n": len(sharpes),
+            }
+        )
     return pd.DataFrame(rows)
 
 

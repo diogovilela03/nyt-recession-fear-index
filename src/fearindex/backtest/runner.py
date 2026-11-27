@@ -19,6 +19,7 @@ from fearindex.backtest.engine import CASH
 from fearindex.backtest_config import BacktestConfig
 
 NEXT_CLOSE, SAME_DAY = "next_close", "same_day"
+CONTRARIAN = ("c1_spy", "c2_svxy")  # Phase 9b: daily decisions, next-close execution only
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,11 @@ class Variant:
 
 def strategy_names(cfg: BacktestConfig) -> list[str]:
     thresholds = sorted({cfg.s1.threshold, *cfg.s1.sensitivity})
-    return [*(f"s1_z{t:g}" for t in thresholds), "s1_wf", "s2_cash", "s2_vxx"]
+    return [*(f"s1_z{t:g}" for t in thresholds), "s1_wf", "s2_cash", "s2_vxx", *CONTRARIAN]
+
+
+def is_contrarian(strategy: str) -> bool:
+    return strategy in CONTRARIAN
 
 
 def _lag(timing: str, cfg: BacktestConfig) -> int:
@@ -44,6 +49,10 @@ def _lag(timing: str, cfg: BacktestConfig) -> int:
 
 def base_targets(z: pd.Series, strategy: str, rets: pd.DataFrame, cfg: BacktestConfig):
     a = cfg.assets
+    if is_contrarian(strategy):
+        c = cfg.contrarian
+        asset = a.equity if strategy == "c1_spy" else a.short_vol
+        return strategies.contrarian(z, c.trigger_above, c.falling_window, c.hold_sessions, asset)
     if strategy.startswith("s1_z"):
         return strategies.s1(z, float(strategy.removeprefix("s1_z")), a.equity)
     alt = CASH if strategy == "s2_cash" else a.long_vol

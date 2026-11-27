@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from fearindex import cli_aggregate
-from fearindex.backtest import data, engine, metrics, runner, strategies
+from fearindex.backtest import data, engine, metrics, report, runner, strategies
 from fearindex.backtest.engine import CASH
 from fearindex.backtest_config import BacktestConfig, load_backtest_config
 from fearindex.trading_calendar import SessionCalendar
@@ -83,6 +83,17 @@ def test_s1_and_s2_rules() -> None:
     assert w2["VXX"].tolist() == [0, 0, 0, 0, 0, 1] and w2[CASH].tolist() == [1, 1, 1, 0, 0, 0]
     w3 = strategies.s2(z, 0.0, 1, "SVXY", CASH, ok)
     assert list(w3.columns) == ["SVXY", CASH]
+
+
+def test_contrarian_holds_for_a_fixed_window_after_each_trigger() -> None:
+    days = pd.bdate_range("2021-01-04", periods=14)
+    z = pd.Series([0, 0, 2.0, 1.5, 1.2, 1.1, 0, 0, 0, 0, 0, 0, 0, 0], index=days)
+    w = strategies.contrarian(z, 1.0, 1, 3, "SPY")  # falling vs the day before, hold 3
+    # triggers: day 3 (1.5 < 2.0), 4 and 5; day 2 is high but rising, so no trigger
+    assert w["SPY"].tolist() == [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    assert np.allclose(w.sum(axis=1), 1)
+    nan_start = strategies.contrarian(z.where(z.index > days[1]), 1.0, 1, 3, "SVXY")
+    assert nan_start[CASH].iloc[:2].eq(1).all() and nan_start["SVXY"].sum() == 5
 
 
 def test_weekly_rebalancing_holds_each_weeks_last_decision() -> None:
@@ -238,4 +249,17 @@ def test_config_checks() -> None:
             raw | {"same_day": {"minutes_before_close": 30, "execution_lag": 2}}
         )
     names = runner.strategy_names(BCFG)
-    assert names == ["s1_z0.5", "s1_z1", "s1_z1.5", "s1_wf", "s2_cash", "s2_vxx"]
+    assert names == [
+        "s1_z0.5",
+        "s1_z1",
+        "s1_z1.5",
+        "s1_wf",
+        "s2_cash",
+        "s2_vxx",
+        "c1_spy",
+        "c2_svxy",
+    ]
+    variants = report.fear_variants(["E"], BCFG)
+    contrarian = [v for v in variants if runner.is_contrarian(v.strategy)]
+    assert len(variants) == 26 and len(contrarian) == 2  # 6 x 2 x 2 + 2 daily next-close
+    assert {(v.rebalance, v.timing) for v in contrarian} == {("daily", "next_close")}

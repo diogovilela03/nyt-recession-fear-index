@@ -38,6 +38,12 @@ class S2Config(_Frozen):
     rising_window: PositiveInt
 
 
+class ContrarianConfig(_Frozen):
+    trigger_above: float
+    falling_window: PositiveInt
+    hold_sessions: PositiveInt
+
+
 class SameDayConfig(_Frozen):
     minutes_before_close: PositiveInt
     execution_lag: PositiveInt
@@ -56,6 +62,7 @@ class BacktestConfig(_Frozen):
     svxy: SvxyConfig
     s1: S1Config
     s2: S2Config
+    contrarian: ContrarianConfig
     rebalance: tuple[Literal["daily", "weekly"], ...] = Field(min_length=1)
     week_end: str
     execution_lag: PositiveInt

@@ -267,7 +267,8 @@ logged `evaluate market --final` run.
 
 Pre-registered strategies on each model's fear z-score (`configs/backtest.yaml`): S1 switches
 SPY to T-bills when fear is high; S2 holds short-vol SVXY while fear is low and not rising
-(variant: VXX instead of cash). Daily and weekly rebalancing; next-close and same-day-close
+(variant: VXX instead of cash); the Phase 9b contrarian rules hold SPY (C1) or SVXY (C2) for
+22 sessions after fear peaks and starts to ease. Daily and weekly rebalancing; next-close and same-day-close
 execution; benchmarks are the same rules driven by VIX, buy-and-hold and turnover-matched random
 signals; costs with sensitivity; deflated Sharpe ratios over every variant ever logged. The
 same-day variant needs its own index first:

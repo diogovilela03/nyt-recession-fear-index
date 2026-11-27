@@ -196,7 +196,7 @@ def test_final_run_writes_market_and_sector_tables_and_logs_once(clean: Path) ->
     eval_dir = clean / "processed" / "eval"
     assert (eval_dir / "market_oos.json").exists() and (eval_dir / "sectors_oos.json").exists()
     meta = pd.read_parquet(eval_dir / "backtest_oos_meta.parquet").iloc[0]
-    assert meta["start"] == pd.Timestamp(ECFG.oos_start) and meta["n_trials"] == 48
+    assert meta["start"] == pd.Timestamp(ECFG.oos_start) and meta["n_trials"] == 52
     weekly = pd.read_parquet(eval_dir / "sectors_oos_weekly.parquet")
     assert weekly["week"].max() > pd.Timestamp(ECFG.oos_start)
     kinds = [json.loads(line)["kind"] for line in log.read_text().splitlines()]
