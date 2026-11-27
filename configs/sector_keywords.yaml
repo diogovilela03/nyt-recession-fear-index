@@ -1,0 +1,86 @@
+# Phase 8 cross-check (PLAN 1.9): NYT subject index terms -> GICS sector letter (configs/sectors.yaml).
+# Hand-curated from the most frequent subject terms among E's relevant articles; terms that are
+# economy-wide (jobs, inflation, rates, trade, the budget) are deliberately left out. Used only to
+# check E's sector tags, never to build a series. Matching is exact and case-insensitive.
+
+A:
+  - Oil (Petroleum) and Gasoline
+  - Natural Gas
+  - Coal
+  - Energy and Power
+  - Organization of the Petroleum Exporting Countries
+B:
+  - Steel and Iron
+  - Aluminum
+  - Mining and Metals
+  - Chemicals
+  - Copper
+  - Lumber
+C:
+  - Factories and Manufacturing
+  - Airlines and Airplanes
+  - Ships and Shipping
+  - Ports
+  - Railroads
+  - Trucks and Trucking
+  - Defense Contracts
+  - Aerospace Industry
+  - Building (Construction)
+D:
+  - Shopping and Retail
+  - Retailing and Wholesaling
+  - Automobiles
+  - Electric and Hybrid Vehicles
+  - E-Commerce
+  - Restaurants
+  - Hotels and Travel Lodgings
+  - Travel and Vacations
+  - Black Friday and Cyber Monday (Shopping)
+  - Apparel
+  - Home Builders
+E:
+  - Food
+  - Grocery Stores and Supermarkets
+  - Agriculture and Farming
+  - Beverages
+  - Tobacco and Cigarettes
+F:
+  - Health Insurance and Managed Care
+  - Drugs (Pharmaceuticals)
+  - Hospitals
+  - Medicaid
+  - Medicare
+  - Patient Protection and Affordable Care Act (2010)
+G:
+  - Banking and Financial Institutions
+  - Banks and Banking
+  - Credit and Debt
+  - Mortgages
+  - Subprime Mortgage Crisis
+  - Insurance
+  - Credit Ratings and Credit Rating Agencies
+  - Private Equity
+  - Mutual Funds
+  - Student Loans
+  - Credit Cards
+H:
+  - Computers and the Internet
+  - Artificial Intelligence
+  - Semiconductors and Chips
+  - Software
+  - Computer Chips
+I:
+  - Social Media
+  - Telephones and Telecommunications
+  - Advertising and Marketing
+  - Television
+  - Movies
+  - Media
+J:
+  - Electric Light and Power
+  - Water
+K:
+  - Real Estate and Housing (Residential)
+  - Real Estate (Commercial)
+  - Renting and Leasing (Real Estate)
+  - Housing and Urban Development Department

@@ -245,6 +245,24 @@ conda run -n fearindex python -m fearindex evaluate market --final --primary <mo
 
 Outputs go to `data/processed/eval/market_<insample|oos>*.{json,parquet}`.
 
+## Phase 8: sectors
+
+E tags each of its relevant articles with the GICS sector it is mainly about (one letter, A–K,
+or L for economy-wide; probabilities from the letter's log-probs). Weekly sector fear series are
+built only for sectors with enough volume. H2 tests whether the fear index predicts cyclicals
+(XLY) underperforming defensives (XLP) the next week (`configs/sectors.yaml`):
+
+```bash
+conda run -n fearindex python -m fearindex score sectors
+```
+
+```bash
+conda run -n fearindex python -m fearindex evaluate sectors
+```
+
+`evaluate sectors` is in-sample only. The out-of-sample H2 and sector tests run inside the single
+logged `evaluate market --final` run.
+
 ## Tests
 
 ```bash

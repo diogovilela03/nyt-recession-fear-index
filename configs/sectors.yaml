@@ -1,0 +1,36 @@
+# Phase 8 (PLAN 1.9): sector tags, weekly sector fear series and the H2 test.
+# Fixed before any sector result was seen. Tagging runs on E's relevant articles only:
+# D's zero-shot leg has nothing to tag, because E already scores every article D rates relevant
+# (no article with D p_relevant >= 0.5 lies outside the stage-2 selection).
+
+tagger: E                      # LLM key; its server settings come from configs/models.yaml
+prompt: llm_sectors_v1.txt     # one letter: A-K a GICS sector, L economy-wide
+min_relevance: 0.5             # E p_relevant at or above this is "relevant" and gets tagged
+
+sectors:                       # letter -> GICS sector and its SPDR ETF
+  A: {name: Energy, etf: XLE}
+  B: {name: Materials, etf: XLB}
+  C: {name: Industrials, etf: XLI}
+  D: {name: Consumer Discretionary, etf: XLY}
+  E: {name: Consumer Staples, etf: XLP}
+  F: {name: Health Care, etf: XLV}
+  G: {name: Financials, etf: XLF}
+  H: {name: Information Technology, etf: XLK}
+  I: {name: Communication Services, etf: XLC}
+  J: {name: Utilities, etf: XLU}
+  K: {name: Real Estate, etf: XLRE}
+economy_wide: L
+
+keywords: sector_keywords.yaml # NYT subject terms -> sector letter (cross-check only)
+
+weekly:
+  week_end: W-FRI              # a week is the sessions up to and including Friday
+  ewm_halflife_weeks: 4        # sector fear = EWM of weighted fear sums / EWM of weights (fixed)
+  min_volume_per_week: 0.5     # in-sample mean expected tagged articles per week to keep a sector
+  horizons_weeks: [1, 4]
+  hac_min_lags: 4
+
+h2:                            # pre-registered: fear predicts cyclicals underperforming defensives
+  long: XLY
+  short: XLP
+  horizon_weeks: 1             # the primary H2 horizon (closest to H1's 5 days), fixed before results

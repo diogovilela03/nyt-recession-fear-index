@@ -2,7 +2,8 @@
 
 Default: in-sample only. Market and index rows after `in_sample_end` are dropped before any
 target is built, and forecasts are scored on the pseudo-out-of-sample window inside it.
-`--final --primary <model>`: the single out-of-sample run. It needs the final gold test-split
+`--final --primary <model>`: the single out-of-sample run (Phase 7 plus Phase 8's H2 and sector
+tests). It needs the final gold test-split
 evaluation to be logged (that's what picks the primary model), refuses if a market final run
 is already logged, and logs itself in data/processed/final_runs.jsonl.
 """
@@ -80,18 +81,27 @@ def load_signals(data_dir: Path, cfg: EvaluationConfig, sessions: pd.DatetimeInd
 
 def market_cmd(
     final: bool = typer.Option(False, "--final", help="The single, logged out-of-sample run"),
-    primary: str = typer.Option(None, help="With --final: the best gold-set model (H1)"),
+    primary: str = typer.Option(None, help="With --final: the best gold-set model (H1, H2)"),
 ) -> None:
-    """Phase 7: predictive regressions, HAR + DM forecasts, Granger, external validation."""
+    """Phase 7: predictive regressions, HAR + DM forecasts, Granger, external validation.
+
+    With --final it also runs Phase 8's weekly H2 and sector tests on the out-of-sample period,
+    so that period is read in one logged run."""
+    from fearindex.cli_sectors import sector_evaluation, write_sector_tables  # avoids a cycle
+
     settings, cfg = Settings(), load_evaluation_config()
     try:
         if final:
             check_final(primary, cfg, settings.data_dir)
         tables = _evaluate(settings.data_dir, cfg, final)
+        sectors = sector_evaluation(settings, cfg, final=True) if final else None
     except (ValueError, FileNotFoundError, MarketDataError) as exc:
         _fail(f"evaluate market: {exc}")
     mode = "oos" if final else "insample"
-    _write(settings.data_dir / "processed" / "eval", mode, tables, cfg, primary)
+    out_dir = settings.data_dir / "processed" / "eval"
+    _write(out_dir, mode, tables, cfg, primary)
+    if sectors is not None:
+        write_sector_tables(out_dir, mode, *sectors)
     if final:
         ids = [model_id_of(k, load_models_config()) for k in cfg.models]
         typer.echo(

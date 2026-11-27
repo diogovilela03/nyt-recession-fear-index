@@ -66,10 +66,13 @@ def validate_scores(frame: pd.DataFrame, tol: float = 1e-4) -> pd.DataFrame:
 
 
 class ScoreStore:
-    """Chunked parquet store for one model's scores: `<root>/<key>/part-NNNNNN.parquet`."""
+    """Chunked parquet store for one model's scores: `<root>/<key>/part-NNNNNN.parquet`.
 
-    def __init__(self, root: Path, key: str) -> None:
+    `columns` defaults to the stance score schema; the Phase 8 sector tags use their own."""
+
+    def __init__(self, root: Path, key: str, columns: tuple[str, ...] = SCORE_COLUMNS) -> None:
         self.dir = root / key
+        self.columns = list(columns)
 
     def _parts(self) -> list[Path]:
         return sorted(self.dir.glob("part-*.parquet")) if self.dir.exists() else []
@@ -77,8 +80,8 @@ class ScoreStore:
     def load(self) -> pd.DataFrame:
         parts = [pd.read_parquet(p) for p in self._parts()]
         if not parts:
-            return pd.DataFrame(columns=list(SCORE_COLUMNS))
-        return pd.concat(parts, ignore_index=True)[list(SCORE_COLUMNS)]
+            return pd.DataFrame(columns=self.columns)
+        return pd.concat(parts, ignore_index=True)[self.columns]
 
     def done(self, model_id: ModelId) -> set[str]:
         rows = self.load()
@@ -90,7 +93,7 @@ class ScoreStore:
     def append(self, frame: pd.DataFrame) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
         index = len(self._parts())
-        write_parquet_durable(frame[list(SCORE_COLUMNS)], self.dir / f"part-{index:06d}.parquet")
+        write_parquet_durable(frame[self.columns], self.dir / f"part-{index:06d}.parquet")
 
     def current(self, model_id: ModelId) -> pd.DataFrame:
         """Scores for exactly this model revision and prompt version, one row per article."""
@@ -106,7 +109,9 @@ def batches(items: pd.DataFrame, size: int) -> Iterable[pd.DataFrame]:
         yield items.iloc[start : start + size]
 
 
-def _score_batch(scorer: Scorer, batch: pd.DataFrame) -> pd.DataFrame:
+def _score_batch(
+    scorer: Scorer, batch: pd.DataFrame, validate: Callable[[pd.DataFrame], pd.DataFrame]
+) -> pd.DataFrame:
     probs = scorer.score(batch["text"].tolist()).reset_index(drop=True)
     mid = scorer.model_id
     frame = probs.assign(
@@ -115,7 +120,7 @@ def _score_batch(scorer: Scorer, batch: pd.DataFrame) -> pd.DataFrame:
         model_rev=mid.model_rev,
         prompt_ver=mid.prompt_ver,
     )
-    return validate_scores(frame)
+    return validate(frame)
 
 
 def score_items(
@@ -125,6 +130,7 @@ def score_items(
     batch_size: int,
     on_batch: Callable[[int, int], None] = lambda done, total: None,
     chunk_rows: int = 1,
+    validate: Callable[[pd.DataFrame], pd.DataFrame] = validate_scores,
 ) -> int:
     """Score every item (article_id, text) not yet in the store; returns how many were scored.
 
@@ -134,7 +140,7 @@ def score_items(
     todo = items[~items["article_id"].isin(store.done(scorer.model_id))]
     scored, pending = 0, []
     for batch in batches(todo, batch_size):
-        pending.append(_score_batch(scorer, batch))
+        pending.append(_score_batch(scorer, batch, validate))
         scored += len(batch)
         if sum(map(len, pending)) >= chunk_rows:
             store.append(pd.concat(pending, ignore_index=True))

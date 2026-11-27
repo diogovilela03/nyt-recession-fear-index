@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import subprocess
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -90,16 +91,18 @@ def _healthy(url: str) -> bool:
         return False
 
 
-def letter_probs(top_logprobs: list[dict[str, Any]]) -> dict[str, float]:
-    """P(A..D) from the first token's top log-probabilities, renormalised over the letters."""
-    mass = dict.fromkeys(LETTERS, 0.0)
+def letter_probs(
+    top_logprobs: list[dict[str, Any]], letters: Iterable[str] = tuple(LETTERS)
+) -> dict[str, float]:
+    """P(letter) from the first token's top log-probabilities, renormalised over `letters`."""
+    mass = dict.fromkeys(letters, 0.0)
     for item in top_logprobs:
         token = str(item.get("token", "")).strip().upper()
         if token in mass:
             mass[token] += math.exp(float(item["logprob"]))
     total = sum(mass.values())
     if total < MIN_LETTER_MASS:
-        raise LlmError(f"letters A-D carry only {total:.2f} of the probability")
+        raise LlmError(f"letters {''.join(mass)} carry only {total:.2f} of the probability")
     return {k: v / total for k, v in mass.items()}
 
 
@@ -117,6 +120,28 @@ def class_probs(letters: dict[str, float]) -> dict[str, float]:
 
 def build_messages(system: str, text: str) -> list[dict[str, str]]:
     return [{"role": "system", "content": system}, {"role": "user", "content": text}]
+
+
+def first_token_logprobs(
+    session: requests.Session, server: LlamaServer, cfg: LlmModel, system: str, text: str
+) -> list[dict[str, Any]]:
+    """One temperature-0 request for a single token; returns its top log-probabilities."""
+    payload = {
+        "messages": build_messages(system, text),
+        "max_tokens": 1,
+        "temperature": 0,
+        "seed": 0,
+        "logprobs": True,
+        "top_logprobs": cfg.top_logprobs,
+        "cache_prompt": True,
+    }
+    resp = session.post(f"{server.url}/v1/chat/completions", json=payload, timeout=cfg.timeout_s)
+    if resp.status_code != 200:
+        raise LlmError(f"llama-server HTTP {resp.status_code}")  # body may echo the article
+    try:
+        return resp.json()["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise LlmError("reply has no token log-probabilities") from exc
 
 
 class LlmScorer:
@@ -137,25 +162,9 @@ class LlmScorer:
         return pd.DataFrame([class_probs(self._ask(t)) for t in texts])
 
     def _ask(self, text: str) -> dict[str, float]:
-        payload = {
-            "messages": build_messages(self.system, text),
-            "max_tokens": 1,
-            "temperature": 0,
-            "seed": 0,
-            "logprobs": True,
-            "top_logprobs": self.cfg.top_logprobs,
-            "cache_prompt": True,
-        }
-        resp = self.session.post(
-            f"{self.server.url}/v1/chat/completions", json=payload, timeout=self.cfg.timeout_s
+        return letter_probs(
+            first_token_logprobs(self.session, self.server, self.cfg, self.system, text)
         )
-        if resp.status_code != 200:
-            raise LlmError(f"llama-server HTTP {resp.status_code}")  # body may echo the article
-        try:
-            top = resp.json()["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise LlmError("reply has no token log-probabilities") from exc
-        return letter_probs(top)
 
     def close(self) -> None:
         self.session.close()

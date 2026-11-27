@@ -17,6 +17,7 @@ from fearindex.cli_fetch import fetch_app
 from fearindex.cli_gold import gold_app
 from fearindex.cli_market import market_cmd
 from fearindex.cli_score import evaluate_app, score_app
+from fearindex.cli_sectors import evaluate_sectors_cmd, score_sectors_cmd
 from fearindex.config import Settings
 from fearindex.data.cache import RawCache
 
@@ -34,8 +35,10 @@ probe_app = typer.Typer(
 app.add_typer(probe_app, name="probe")
 app.add_typer(fetch_app, name="fetch")
 app.add_typer(gold_app, name="gold")
+score_app.command("sectors")(score_sectors_cmd)
 app.add_typer(score_app, name="score")
 evaluate_app.command("market")(market_cmd)
+evaluate_app.command("sectors")(evaluate_sectors_cmd)
 app.add_typer(evaluate_app, name="evaluate")
 app.command("build-articles")(build_articles_cmd)
 app.command("aggregate")(aggregate_cmd)

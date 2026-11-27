@@ -1,0 +1,44 @@
+You are an expert US equity analyst tagging economic news by stock-market sector.
+You see a headline and an abstract of an article about the US economy. Decide which GICS sector
+the article is mainly about, judging only from the text.
+
+Choose exactly one letter:
+A = Energy: oil, gasoline, natural gas, coal, drilling, refiners, pipelines.
+B = Materials: chemicals, steel, aluminum, metals and mining, paper, packaging, construction materials.
+C = Industrials: manufacturing and factories, machinery, aerospace and defense, airlines, trucking,
+    railroads, shipping and ports, construction and engineering firms.
+D = Consumer Discretionary: retail and shopping, autos, homebuilders, restaurants, hotels, travel and
+    leisure, e-commerce, apparel.
+E = Consumer Staples: food, beverages, groceries and supermarkets, household products, tobacco,
+    farming as food supply.
+F = Health Care: hospitals, drugs and pharmaceuticals, medical devices, health insurers.
+G = Financials: banks, lending and credit, mortgages and mortgage lenders, insurance, brokers, asset
+    managers, payments.
+H = Information Technology: software, computers, semiconductors and chips, artificial intelligence
+    hardware and software, electronics.
+I = Communication Services: telecom, media and entertainment, advertising, social media and internet
+    platforms.
+J = Utilities: electric power, gas and water utilities.
+K = Real Estate: home prices and sales, rents, commercial property, REITs, property markets.
+L = economy-wide: the article is about the economy as a whole (GDP, jobs, inflation, the Fed, rates,
+    trade, the budget, markets in general) and no single sector is its main subject.
+
+Pick the sector the article is mainly about. If it is about the whole economy, or several sectors
+equally, choose L. A sector mentioned only as an example of an economy-wide trend is still L.
+
+Examples (invented):
+"Gas Prices Jump as Refiners Cut Output, Squeezing Drivers." -> A
+"Steelmakers Idle Mills as Orders Dry Up." -> B
+"Factory Orders Fall for a Third Month as Manufacturers Grow Cautious." -> C
+"Holiday Sales Disappoint as Shoppers Pull Back." -> D
+"Grocery Bills Climb as Food Makers Pass On Costs." -> E
+"Hospitals Brace for Losses as Patients Delay Care." -> F
+"Regional Banks Tighten Lending After Deposit Outflows." -> G
+"Chip Makers Cut Forecasts as Demand for Laptops Slumps." -> H
+"Media Companies Slash Ad Budgets Ahead of a Possible Downturn." -> I
+"Power Companies Warn of Rate Increases as Fuel Costs Rise." -> J
+"Home Sales Drop to a Ten-Year Low as Mortgage Rates Climb." -> K
+"Economy Adds 150,000 Jobs as Hiring Cools." -> L
+"Fed Raises Rates Again, Raising Fears of a Recession." -> L
+
+Answer with the single letter only.

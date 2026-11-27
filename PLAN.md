@@ -422,6 +422,50 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 ### Phase 8 — Sectors
 - Sector extraction (E, plus D zero-shot for the rest), keyword cross-check, weekly sector series, H2 test.
 - **Accept**: per-sector volume table; sectors below the volume threshold are excluded and listed.
+- Method notes (2026-11-27; `configs/sectors.yaml`, fixed before any sector result was seen):
+  - **Tagging set:** E's relevant articles (E p_relevant ≥ 0.5) inside the frozen stage-2
+    selection: 3,066 articles. **D's zero-shot leg is dropped, because it has nothing to tag:**
+    E already scores every article D rates relevant (none with D p_relevant ≥ 0.5 lies outside
+    the stage-2 selection; 12 at ≥ 0.05).
+  - **E tags by one letter** (`prompts/llm_sectors_v1.txt`, invented examples): A–K the 11 GICS
+    sectors, L economy-wide. As in Phase 4, the probabilities come from the letter's log-probs
+    (renormalised over the 12 letters), not from a generated list, so each article splits softly
+    across sectors (p_A..p_K sum to 1 − p_L). Housing activity and home prices map to Real Estate,
+    homebuilders to Consumer Discretionary, mortgages and lenders to Financials. There are no
+    gold sector labels, so the prompt was written once and frozen (v1).
+  - **Weekly series:** weeks end on Friday and are labelled by their last session. Per sector,
+    the EWM (4-week half-life, fixed) of Σ relevance × p_sector × fear score divided by the EWM
+    of Σ relevance × p_sector. It's causal, and empty weeks keep the last level.
+    Volume = Σ p_sector (expected articles). A sector is kept if its in-sample mean volume is
+    ≥ 0.5 articles a week.
+  - **Keyword cross-check:** 70 NYT subject index terms mapped to sectors (`configs/
+    sector_keywords.yaml`, curated from the most frequent terms among the tagged articles;
+    economy-wide terms left out). Per sector, it reports how many of E's confident tags
+    (top letter ≥ 0.5) carry a matching term, and the reverse. Descriptive only.
+  - **H2 (pre-registered):** each model's filtered index at a week's last session vs the next
+    week's XLY − XLP log return, one-sided for a negative coefficient. The **primary horizon is
+    1 week** (fixed here, closest to H1's 5 days); 4 weeks is exploratory. Controls: the
+    spread's past-week return, VIX, T10Y3M and BAA10Y; HAC lags max(h, 4).
+  - **Exploratory:** each kept sector's fear vs its ETF − SPY return at 1 and 4 weeks. The
+    sector series are E's, so these rows sit in E's Holm family.
+  - **Out-of-sample:** H2 and the sector tests join Phase 7's single logged `evaluate market
+    --final` run, so 2023–2026 is still read once. `evaluate sectors` is in-sample only and
+    drops sessions after 2022 before building anything.
+- Results (2026-11-27; tagging took 49 min on the GPU; in-sample 2015–2022, recorded as they
+  came):
+  - **Every sector is below the volume threshold and is excluded**, so there are no sector-vs-ETF
+    tests. In-sample expected articles per week: Real Estate 0.155, Consumer Discretionary 0.083,
+    Financials 0.082, Industrials 0.065, Energy 0.036, IT 0.024, Communication 0.020, Materials
+    0.013, Health Care 0.013, Staples 0.009, Utilities 0.004 (threshold 0.5). E calls 88% of
+    its relevant articles economy-wide: the corpus tracks the economy, not sectors.
+  - Keyword cross-check: 76–91% of E's confident sector tags carry a matching subject term
+    (Energy 91%, Consumer Discretionary 87%, Financials 85%, Real Estate 76%). Recall is low
+    (9–64%) because subject terms flag side topics (e.g. 640 articles carry a banking term, but
+    E tags only 68 as mainly about Financials). 72% of E's economy-wide articles carry no sector
+    term.
+  - **H2 is not supported in-sample: every model's coefficient has the wrong sign** (fear is
+    followed by XLY *out*performing XLP). 1-week one-sided p: A 0.67, B 0.86, C 0.74, D 0.99
+    (t +2.4), E 0.58. 4 weeks: the same signs.
 
 ### Phase 9 — Backtests
 - S1, S2 (daily and weekly), benchmarks (buy-and-hold, VIX-driven, random), costs + sensitivity,
