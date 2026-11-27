@@ -519,6 +519,22 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   - Costs: S1 moves ≤ 0.04 Sharpe over 0–5 bp. S2 moves by up to ~0.3 over 5–20 bp (E 0.37 →
     0.09).
 
+### Phase 9b — Contrarian variants (pre-registered 2026-11-27, owner-approved, before any run)
+- **Why:** the in-sample results (Phases 7–9) all point one way: high news fear is followed by
+  rebounds. The literature agrees: Tetlock (2007), pessimism then reversal; Garcia (2013), NYT
+  columns, partial reversal. These rules were therefore **suggested by in-sample data**. Their
+  in-sample results are a consistency check only; the verdict is the single out-of-sample run.
+- **Trigger** at session t: fear z > 1.0 and z_t < z_{t−5} (fear high and starting to ease).
+- **C1 (contrarian equity):** SPY for 22 sessions after each trigger (a new trigger restarts the
+  22), T-bills otherwise.
+- **C2 (contrarian volatility):** the same trigger and holding period, holding SVXY.
+- Daily decisions, next-close execution only, all five models: **10 new fear variants** (the
+  deflated Sharpe then counts 130). The same rules driven by VIX's z-score are the benchmark.
+  Turnover-matched random signals give the fair comparison, since these strategies are mostly
+  in T-bills.
+- Not added: the fear-vs-VIX gap, fear as a filter on VIX signals, and stress-period
+  conditioning (macro data close to the CLAUDE.md line). Candidates only if 9b shows something.
+
 ### Phase 10 — Report and exports
 - `notebooks/report.ipynb` (validation-report structure), `docs/METHODS.md` (intuition + formula +
   interpretation for each technique), `exports/v1/` and manifest.
