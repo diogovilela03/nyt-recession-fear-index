@@ -33,7 +33,7 @@ def _scores_dir(settings: Settings) -> Path:
     return settings.data_dir / "processed" / "scores"
 
 
-def _scored(settings: Settings, mcfg: ModelsConfig) -> pd.DataFrame:
+def scored_by_d(settings: Settings, mcfg: ModelsConfig) -> pd.DataFrame:
     articles = pd.read_parquet(
         settings.data_dir / "interim" / "articles.parquet", columns=["article_id", "session"]
     )
@@ -53,7 +53,7 @@ def stage2_plan_cmd() -> None:
     s2 = mcfg.stage2
     end = pd.Timestamp(s2.in_sample_end)
     rows = stage2.in_sample_report(
-        _scored(settings, mcfg), end, s2.report_thresholds, s2.report_caps, s2.floor
+        scored_by_d(settings, mcfg), end, s2.report_thresholds, s2.report_caps, s2.floor
     )
     out = settings.data_dir / "processed" / "eval" / "stage2_plan.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,7 @@ def stage2_cmd(
     s2 = mcfg.stage2
     if s2 is None or not s2.frozen:
         _fail("stage 2: freeze `stage2.threshold` and `stage2.cap` first (see stage2-plan)")
-    scored = _scored(settings, mcfg)
+    scored = scored_by_d(settings, mcfg)
     chosen = stage2.select(scored, s2.threshold, s2.cap, s2.floor)
     cov = stage2.coverage(scored, chosen, s2.threshold)
     write_parquet_durable(cov, settings.data_dir / "processed" / f"stage2_coverage_{model}.parquet")

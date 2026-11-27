@@ -1,0 +1,21 @@
+# Phase 6 (PLAN 1.6): one daily index per model, on NYSE sessions of the study window.
+# Every parameter here is either fixed in advance or fitted on in-sample sessions only.
+
+in_sample_end: 2022-12-31     # same cut as stage 2; the Kalman signal-to-noise ratio is fitted here
+models: [A, B, C, D, E]
+
+weights:                      # whose p_relevant weights each model's article scores
+  A: D                        # tone models don't measure relevance, so D's relevance weights them
+  B: D
+  C: D
+  D: D
+  E: E                        # E judges relevance itself on its stage-2 articles
+
+attention_model: D            # attention share = mean D p_relevant over all of a session's articles
+
+kalman:
+  log10_lambda_bounds: [-6.0, 2.0]  # search range for lambda = state variance / per-article noise
+  band_z: 1.96                      # 95% band on the filtered level
+
+ewma_halflife: 10             # sessions; simple benchmark for the Kalman filter (fixed, not tuned)
+zscore_min_periods: 252       # about one year of sessions before an expanding z-score is reported

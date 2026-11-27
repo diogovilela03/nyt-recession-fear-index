@@ -11,6 +11,7 @@ import requests
 import typer
 
 from fearindex import news_probes, probes
+from fearindex.cli_aggregate import aggregate_cmd
 from fearindex.cli_build import build_articles_cmd
 from fearindex.cli_fetch import fetch_app
 from fearindex.cli_gold import gold_app
@@ -35,6 +36,7 @@ app.add_typer(gold_app, name="gold")
 app.add_typer(score_app, name="score")
 app.add_typer(evaluate_app, name="evaluate")
 app.command("build-articles")(build_articles_cmd)
+app.command("aggregate")(aggregate_cmd)
 
 
 def _write_summary(settings: Settings, name: str, summary: dict[str, Any]) -> Path:

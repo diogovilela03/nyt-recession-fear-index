@@ -331,9 +331,8 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   - **Floor (a change from the original rule):** each session's top-3 D articles go to E even
     below the threshold. Without it, 16% of in-sample sessions would have no E reading; with it,
     every session is observed, and quiet days enter Phase 6 as low-fear, low-relevance readings.
-    Phase 6 should therefore weight articles by E's p_relevant and set each session's
-    observation variance from the effective number of relevant articles, so these readings
-    move the Kalman state only a little.
+    (The expectation written here at the time, that these readings would get low Kalman weight,
+    turned out wrong; see the Phase 6 notes.)
 - Run notes: D hit CUDA out-of-memory on its last 216 (longest) articles with other apps
   holding ~1.2 GB of the 4 GB GPU; the HF scorers now halve a batch on OOM, and those 216 were
   scored on CPU with the same pinned model.
@@ -343,6 +342,28 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 - 3-month LLM-context side experiment.
 - **Accept**: a **truncation test** — the index value at date t computed from data ≤ t equals the
   full-run value at t (proves no look-ahead); a Kalman unit test against a known closed-form case.
+- Notes (2026-11-27, owner-approved):
+  - Article score s = p_fear − p_no_fear; daily raw = P(relevant)-weighted mean. A–D are
+    weighted by D's p_relevant, E by its own; attention share = mean D p_relevant per session.
+    E uses exactly the frozen stage-2 selection (gold articles it scored outside it are dropped).
+  - **Observation noise (a change from 1.6's "number of relevant articles"):** the variance is
+    r / n_eff with Kish n_eff = (Σw)² / Σw², the variance of a weighted mean, not r / Σw. In
+    sample, squared daily changes do not rise as Σw falls (the lowest-Σw quartile is the least
+    noisy: it averages many near-equal small weights), and with Σw D's λ hit the upper bound.
+    With n_eff noise rises monotonically as n_eff falls for every model, and every fit is
+    interior.
+  - In-sample fits (log10 λ bounds [−6, 2]); half-life of the steady-state gain at median
+    n_eff ≈ 2.4: A λ 2.6e−4 (~28 sessions), B 1.4e−4 (~37), C 1.7e−4 (~34), D 9.9e−4 (~14),
+    E 2.8e−3 (~9).
+  - **Consequence, disclosed:** quiet days are normal-weight readings, not low-weight ones.
+    E's in-sample raw averages −0.18 on the lowest-Σw quartile of sessions and +0.19 on the
+    highest, so the index mixes tone with how much recession news there is. Attention share is
+    kept as a separate series so Phase 7 can control for it. A quiet-day gate (treating
+    low-Σw sessions as missing) was considered and rejected: 27% of in-sample sessions would be
+    gaps at Σw < 0.5, plus one more parameter.
+  - **The 3-month LLM-context side experiment is deferred** (owner decision, 2026-11-27): it
+    doesn't feed the main index; it stays a candidate improvement if Phase 7 results are weak.
+    When run, it uses an in-sample window and a new prompt version.
 
 ### Phase 7 — Market evaluation
 - Targets (returns, RV estimators, ΔVIX at 1/5/22), HAC regressions, HAR + DM, Granger both ways,

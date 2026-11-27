@@ -210,6 +210,21 @@ conda run -n fearindex python -m fearindex score stage2-plan
 conda run -n fearindex python -m fearindex score stage2 -m E
 ```
 
+## Phase 6: daily index
+
+One index per model. Each article scores P(fear) − P(no_fear); a session's raw value is the
+mean weighted by P(relevant) (D's for A-D, E's own for E). A local-level Kalman filter smooths
+it, with observation variance r / n_eff (n_eff = (Σw)²/Σw², the effective number of articles)
+and one parameter λ fitted on 2015-2022 only, then fixed; only filtered values are produced.
+An EWMA benchmark, the attention share (mean D relevance per session) and expanding z-scores
+come alongside (`configs/aggregation.yaml`):
+
+```bash
+conda run -n fearindex python -m fearindex aggregate
+```
+
+It writes `data/processed/daily_<model>.parquet` and `data/processed/aggregation_params.json`.
+
 ## Tests
 
 ```bash
