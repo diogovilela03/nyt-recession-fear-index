@@ -20,6 +20,7 @@ from fearindex.aggregation.daily import AggregationError
 from fearindex.aggregation.kalman import KalmanError
 from fearindex.aggregation.pipeline import model_index
 from fearindex.aggregation_config import AggregationConfig, load_aggregation_config
+from fearindex.backtest_config import load_backtest_config
 from fearindex.cli_stage2 import scored_by_d
 from fearindex.config import Settings
 from fearindex.data.cache import write_bytes_durable, write_parquet_durable
@@ -30,6 +31,9 @@ from fearindex.models.gold import model_id_of
 from fearindex.models_config import ModelsConfig, load_models_config
 from fearindex.text_config import load_text_config
 from fearindex.trading_calendar import SessionCalendar
+
+DAILY_NAME = "daily"
+SAME_DAY_NAME = "daily_same_day"  # Phase 9 variant: news up to 30 min before the close
 
 
 def _fail(message: str) -> None:
@@ -74,23 +78,46 @@ def aggregate_cmd(
     model: Annotated[
         list[str] | None, typer.Option("--model", "-m", help="Model key(s); default: config")
     ] = None,
+    same_day: bool = typer.Option(
+        False, "--same-day", help="Phase 9 variant: buckets end before the close (configs/backtest)"
+    ),
 ) -> None:
     """Phase 6: daily index per model (Kalman fitted in-sample; filtered values only)."""
     settings, mcfg, acfg = Settings(), load_models_config(), load_aggregation_config()
     keys = model or list(acfg.models)
     if bad := [k for k in keys if k not in acfg.weights]:
         _fail(f"aggregate: no weights source configured for {bad}")
+    sessions = _study_sessions()
     articles = pd.read_parquet(
-        settings.data_dir / "interim" / "articles.parquet", columns=["article_id", "session"]
+        settings.data_dir / "interim" / "articles.parquet",
+        columns=["article_id", "session", *(["published_utc"] if same_day else [])],
     )
+    if same_day:
+        articles = same_day_articles(articles, sessions)
+    name = SAME_DAY_NAME if same_day else DAILY_NAME
     try:
-        params = _run(keys, articles, _study_sessions(), settings, mcfg, acfg)
+        params = _run(keys, articles, sessions, settings, mcfg, acfg, name)
     except (AggregationError, KalmanError, stage2.Stage2Error, KeyError) as exc:
         _fail(f"aggregate: {exc}")
-    _write_params(settings.data_dir / "processed" / "aggregation_params.json", params)
+    suffix = "_same_day" if same_day else ""
+    _write_params(settings.data_dir / "processed" / f"aggregation_params{suffix}.json", params)
 
 
-def _run(keys, articles, sessions, settings, mcfg, acfg: AggregationConfig) -> dict:
+def same_day_articles(articles: pd.DataFrame, sessions: pd.DatetimeIndex) -> pd.DataFrame:
+    """Re-bucket articles so a session's news ends `minutes_before_close` before its close.
+
+    Only the session changes; which articles each model scored stays as it is (E's stage-2
+    selection was made on the standard buckets). News after the last study session's cutoff
+    falls outside the grid and is dropped."""
+    cal = load_text_config().calendar
+    hist = load_data_config().history
+    minutes = load_backtest_config().same_day.minutes_before_close
+    calendar = SessionCalendar.load(cal.exchange, hist.start, hist.end).with_cutoff(minutes)
+    moved = articles.assign(session=calendar.assign(articles["published_utc"]))
+    return moved[moved["session"] <= sessions[-1]].reset_index(drop=True)
+
+
+def _run(keys, articles, sessions, settings, mcfg, acfg: AggregationConfig, name: str) -> dict:
     cache: dict[str, pd.DataFrame] = {}
 
     def current(k: str) -> pd.DataFrame:
@@ -102,7 +129,7 @@ def _run(keys, articles, sessions, settings, mcfg, acfg: AggregationConfig) -> d
         rows = _covered(key, current(key), articles, settings, mcfg)
         weights = _weights(current(acfg.weights[key]), acfg.weights[key])
         frame, fit = model_index(rows, weights, relevance, articles, sessions, acfg)
-        out = settings.data_dir / "processed" / f"daily_{key}.parquet"
+        out = settings.data_dir / "processed" / f"{name}_{key}.parquet"
         write_parquet_durable(frame.reset_index(), out)
         params[key] = _meta(key, fit, frame, mcfg, acfg)
         typer.echo(

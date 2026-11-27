@@ -25,3 +25,10 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(cli_gold, "Settings", lambda: Settings(_env_file=None, data_dir=tmp_path))
     monkeypatch.setattr(cli_gold, "load_gold_config", lambda: cfg)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _never_the_real_data_dir(tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> None:
+    """A test that forgets to point a command's Settings() at its own directory gets an empty
+    scratch directory, never the project's data/ (environment variables beat .env and defaults)."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path_factory.mktemp("guard_data_dir")))

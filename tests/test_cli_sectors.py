@@ -10,7 +10,8 @@ import pytest
 from tests.test_cli_aggregate import MCFG, scored_dir  # noqa: F401  (fixture)
 from typer.testing import CliRunner
 
-from fearindex import cli, cli_market, cli_sectors
+from fearindex import cli, cli_backtest, cli_market, cli_sectors
+from fearindex.backtest_config import RandomConfig, load_backtest_config
 from fearindex.config import Settings
 from fearindex.evaluation_config import load_evaluation_config
 from fearindex.models.base import ScoreStore
@@ -21,7 +22,11 @@ from fearindex.sectors_config import load_sectors_config
 runner = CliRunner()
 SCFG = load_sectors_config()
 ECFG = load_evaluation_config().model_copy(update={"models": ("D", "E"), "attention_model": "D"})
-TICKERS = ("^GSPC", "SPY", "GLD", "TLT", *(s.etf for s in SCFG.sectors.values()))
+BCFG = load_backtest_config().model_copy(
+    update={"models": ("D", "E"), "random": RandomConfig(n=3, seed=0)}
+)
+TICKERS = ("^GSPC", "SPY", "GLD", "TLT", "SVXY", "VXX", *(s.etf for s in SCFG.sectors.values()))
+VXX_START = pd.Timestamp("2018-01-25")
 SNAPSHOT = pd.Timestamp("2026-11-17").date()
 
 
@@ -56,6 +61,7 @@ def _prices(sessions: pd.DatetimeIndex, rng, poison_after=None) -> pd.DataFrame:
             )
         )
     out = pd.concat(frames, ignore_index=True)
+    out = out[(out["ticker"] != "VXX") | (out["date"] >= VXX_START)]  # VXX starts in 2018
     if poison_after is not None:
         later = out["date"] > poison_after
         out.loc[later, ["open", "high", "low", "close", "adj_close"]] = np.nan
@@ -79,7 +85,13 @@ def _build(tmp_path: Path, monkeypatch, poison: bool) -> Path:
                     "value": base + rng.normal(0, 1, len(sessions)),
                 }
             )
-            for sid, base in (("VIXCLS", 20), ("T10Y3M", 1), ("BAA10Y", 2), ("USEPUINDXD", 100))
+            for sid, base in (
+                ("VIXCLS", 20),
+                ("T10Y3M", 1),
+                ("BAA10Y", 2),
+                ("USEPUINDXD", 100),
+                ("DTB3", 2),
+            )
         ]
     ).to_parquet(interim / "fred.parquet")
     days = pd.date_range("2017-01-01", SNAPSHOT)
@@ -87,14 +99,17 @@ def _build(tmp_path: Path, monkeypatch, poison: bool) -> Path:
         {"date": days, "share": rng.uniform(0, 0.01, len(days)), "missing": False}
     ).to_parquet(interim / "gdelt_attention.parquet")
     index_sessions = sessions[(sessions >= "2015-01-02") & (sessions <= "2026-10-30")]
+    z_start = index_sessions >= pd.Timestamp("2016-01-04")  # an expanding z needs a year
     for key in ECFG.models:
-        pd.DataFrame(
-            {
-                "session": index_sessions,
-                "kalman": np.cumsum(rng.normal(0, 0.02, len(index_sessions))),
-                "attention": rng.uniform(0, 0.1, len(index_sessions)),
-            }
-        ).to_parquet(processed / f"daily_{key}.parquet")
+        for name in ("daily", "daily_same_day"):
+            pd.DataFrame(
+                {
+                    "session": index_sessions,
+                    "kalman": np.cumsum(rng.normal(0, 0.02, len(index_sessions))),
+                    "attention": rng.uniform(0, 0.1, len(index_sessions)),
+                    "z_kalman": np.where(z_start, rng.normal(0, 1, len(index_sessions)), np.nan),
+                }
+            ).to_parquet(processed / f"{name}_{key}.parquet")
     art_sessions = index_sessions[::2]
     ids = [f"a{i:05d}" for i in range(len(art_sessions))]
     subjects = [
@@ -129,11 +144,12 @@ def _build(tmp_path: Path, monkeypatch, poison: bool) -> Path:
         )
     )
     settings = Settings(_env_file=None, data_dir=tmp_path)
-    for mod in (cli_sectors, cli_market):
+    for mod in (cli_sectors, cli_market, cli_backtest):  # every command's own Settings()
         monkeypatch.setattr(mod, "Settings", lambda: settings)
         monkeypatch.setattr(mod, "load_evaluation_config", lambda: ECFG)
     monkeypatch.setattr(cli_sectors, "relevant_articles", lambda *a: relevant)
     monkeypatch.setattr(cli_market, "load_models_config", lambda: MCFG)
+    monkeypatch.setattr(cli_backtest, "load_backtest_config", lambda: BCFG)
     return tmp_path
 
 
@@ -179,6 +195,8 @@ def test_final_run_writes_market_and_sector_tables_and_logs_once(clean: Path) ->
     assert result.exit_code == 0, result.output
     eval_dir = clean / "processed" / "eval"
     assert (eval_dir / "market_oos.json").exists() and (eval_dir / "sectors_oos.json").exists()
+    meta = pd.read_parquet(eval_dir / "backtest_oos_meta.parquet").iloc[0]
+    assert meta["start"] == pd.Timestamp(ECFG.oos_start) and meta["n_trials"] == 48
     weekly = pd.read_parquet(eval_dir / "sectors_oos_weekly.parquet")
     assert weekly["week"].max() > pd.Timestamp(ECFG.oos_start)
     kinds = [json.loads(line)["kind"] for line in log.read_text().splitlines()]

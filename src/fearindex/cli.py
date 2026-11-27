@@ -12,6 +12,7 @@ import typer
 
 from fearindex import news_probes, probes
 from fearindex.cli_aggregate import aggregate_cmd
+from fearindex.cli_backtest import backtest_cmd
 from fearindex.cli_build import build_articles_cmd
 from fearindex.cli_fetch import fetch_app
 from fearindex.cli_gold import gold_app
@@ -42,6 +43,7 @@ evaluate_app.command("sectors")(evaluate_sectors_cmd)
 app.add_typer(evaluate_app, name="evaluate")
 app.command("build-articles")(build_articles_cmd)
 app.command("aggregate")(aggregate_cmd)
+app.command("backtest")(backtest_cmd)
 
 
 def _write_summary(settings: Settings, name: str, summary: dict[str, Any]) -> Path:

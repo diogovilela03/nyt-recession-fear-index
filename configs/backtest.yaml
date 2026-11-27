@@ -1,0 +1,51 @@
+# Phase 9 (PLAN 1.8): pre-registered strategies, benchmarks, costs and the variant log.
+# Owner decisions 2026-11-27, fixed before any backtest was run: S1 primary threshold z > 1.0
+# (0.5 / 1.5 sensitivity + a walk-forward pick); S2 = SVXY while z < 0 and z has not risen over
+# 5 sessions; SVXY daily returns before its 2018-02-27 change from -1x to -0.5x are halved.
+# Dates (in-sample end, out-of-sample window) come from configs/evaluation.yaml.
+
+models: [A, B, C, D, E]
+signal: z_kalman              # expanding z-score of the filtered index (Phase 6)
+vix_min_periods: 252          # expanding z-score of VIX for the VIX-driven benchmark (as fear)
+
+assets:
+  equity: SPY
+  short_vol: SVXY
+  long_vol: VXX
+  cash: DTB3                  # FRED 3-month T-bill, % a year; day t earns yesterday's rate / 252
+
+svxy:
+  change_date: 2018-02-27     # first session at -0.5x
+  pre_change_scale: 0.5       # daily returns before it are halved so the sample is -0.5x throughout
+
+s1:
+  threshold: 1.0              # T-bills when z > threshold, SPY otherwise
+  sensitivity: [0.5, 1.5]
+  walk_forward: [0.5, 1.0, 1.5]  # each January, the best trailing net Sharpe among these
+
+s2:
+  low_below: 0.0              # SVXY only while z < this ...
+  rising_window: 5            # ... and z_t - z_{t-5} <= 0
+
+rebalance: [daily, weekly]    # weekly: decide on a week's last session, hold for the next week
+week_end: W-FRI
+
+execution_lag: 2              # signal at close t, trade at close t+1, so held from return t+2
+same_day:
+  minutes_before_close: 30    # news up to 15:30 ET (12:30 on early closes) is session t ...
+  execution_lag: 1            # ... and the signal trades at that session's close
+
+costs_bp:                     # per side, on the traded weight
+  SPY: 1
+  SVXY: 10
+  VXX: 10
+cost_sensitivity_bp:
+  SPY: [0, 1, 5]
+  SVXY: [5, 10, 20]
+  VXX: [5, 10, 20]
+
+random:
+  n: 300                      # random signals per primary strategy, turnover matched
+  seed: 20261127
+
+trading_days: 252

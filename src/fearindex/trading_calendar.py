@@ -44,6 +44,13 @@ class SessionCalendar:
             raise TypeError("expected tz-naive session index and UTC close times")
         return cls(closes)
 
+    def with_cutoff(self, minutes_before_close: int) -> SessionCalendar:
+        """The same sessions with each bucket ending `minutes_before_close` before the close
+        (Phase 9 same-day-close variant: news after the cutoff rolls to the next session)."""
+        if minutes_before_close < 0:
+            raise ValueError("minutes_before_close must be >= 0")
+        return SessionCalendar(self.closes_utc - pd.Timedelta(minutes=minutes_before_close))
+
     def sessions(self, start: date, end: date) -> pd.DatetimeIndex:
         idx = self.closes_utc.index
         return idx[(idx >= pd.Timestamp(start)) & (idx <= pd.Timestamp(end))]

@@ -2,8 +2,8 @@
 
 Default: in-sample only. Market and index rows after `in_sample_end` are dropped before any
 target is built, and forecasts are scored on the pseudo-out-of-sample window inside it.
-`--final --primary <model>`: the single out-of-sample run (Phase 7 plus Phase 8's H2 and sector
-tests). It needs the final gold test-split
+`--final --primary <model>`: the single out-of-sample run (Phase 7, Phase 8's H2 and sector
+tests, Phase 9's backtests). It needs the final gold test-split
 evaluation to be logged (that's what picks the primary model), refuses if a market final run
 is already logged, and logs itself in data/processed/final_runs.jsonl.
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 import typer
 
+from fearindex.backtest.engine import BacktestError
 from fearindex.config import Settings
 from fearindex.data.cache import write_bytes_durable, write_parquet_durable
 from fearindex.data_config import load_data_config
@@ -85,9 +86,10 @@ def market_cmd(
 ) -> None:
     """Phase 7: predictive regressions, HAR + DM forecasts, Granger, external validation.
 
-    With --final it also runs Phase 8's weekly H2 and sector tests on the out-of-sample period,
-    so that period is read in one logged run."""
-    from fearindex.cli_sectors import sector_evaluation, write_sector_tables  # avoids a cycle
+    With --final it also runs Phase 8's weekly H2 and sector tests and Phase 9's backtests on
+    the out-of-sample period, so that period is read in one logged run."""
+    from fearindex.cli_backtest import backtest_evaluation, write_backtest_tables  # no cycle
+    from fearindex.cli_sectors import sector_evaluation, write_sector_tables
 
     settings, cfg = Settings(), load_evaluation_config()
     try:
@@ -95,13 +97,16 @@ def market_cmd(
             check_final(primary, cfg, settings.data_dir)
         tables = _evaluate(settings.data_dir, cfg, final)
         sectors = sector_evaluation(settings, cfg, final=True) if final else None
-    except (ValueError, FileNotFoundError, MarketDataError) as exc:
+        backtests = backtest_evaluation(settings, cfg, final=True) if final else None
+    except (ValueError, FileNotFoundError, MarketDataError, BacktestError) as exc:
         _fail(f"evaluate market: {exc}")
     mode = "oos" if final else "insample"
     out_dir = settings.data_dir / "processed" / "eval"
     _write(out_dir, mode, tables, cfg, primary)
     if sectors is not None:
         write_sector_tables(out_dir, mode, *sectors)
+    if backtests is not None:
+        write_backtest_tables(settings, mode, *backtests)
     if final:
         ids = [model_id_of(k, load_models_config()) for k in cfg.models]
         typer.echo(

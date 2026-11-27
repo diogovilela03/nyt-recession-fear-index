@@ -477,6 +477,47 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   execution — signal at close t trades at close t+1 or open t+1; for the same-day-close variant,
   only news before the cutoff enters the session-t signal, checked by a truncation test on
   article timestamps); the number of variants tried is logged.
+- Method notes (2026-11-27; `configs/backtest.yaml`). Owner decisions taken before any backtest
+  was run:
+  - **S1:** T-bills when the fear z-score (Phase 6 `z_kalman`) is above **1.0**, SPY otherwise.
+    Sensitivity runs at 0.5 and 1.5, plus a walk-forward variant that picks each January from
+    {0.5, 1.0, 1.5} by the trailing net Sharpe (1.0 in the first year).
+  - **S2:** SVXY while z < 0 and z_t − z_{t−5} ≤ 0, otherwise T-bills. The VXX variant holds
+    VXX instead of T-bills, and cash before VXX exists (2018-01-25).
+  - **SVXY before 2018-02-27:** daily returns are halved, so the whole sample is the −0.5×
+    product (the Feb 2018 crash, −83%, becomes about −42%).
+  - **Execution:** the signal at close t trades at close t+1, so it is held from the t+2
+    return. Same-day variant: buckets end 30 min before the close (`aggregate --same-day`, λ
+    refitted in-sample; E keeps its standard-bucket stage-2 selection) and it trades at close t.
+    VIX's same-day signal is the previous close's.
+  - **Costs** per side on traded weight; cash earns yesterday's DTB3 / 252.
+  - **Metrics** use returns in excess of T-bills.
+  - **Random benchmark:** 300 two-state Markov paths whose switching probabilities match each
+    primary strategy's.
+  - **Variant log** (`data/processed/backtests/variant_log.jsonl`): the deflated Sharpe counts
+    every distinct fear variant ever logged: 5 models × 6 strategies × daily/weekly ×
+    t+1/same-day = 120.
+  - **Out-of-sample:** the backtests join the single logged `evaluate market --final` run.
+  - **Incident (2026-11-27):** a test fixture didn't redirect the `backtest` command's
+    Settings, so 8 in-sample test runs on real data were appended to the variant log (D/E only,
+    ids already in the 120, so the distinct count is unchanged) and overwrote the in-sample
+    tables, which were then rebuilt. Nothing out-of-sample was read. An autouse test guard now
+    points every test's default data directory at a scratch folder.
+- In-sample results (2016-01 → 2022-12, 1,763 sessions; recorded as they came):
+  - Buy-and-hold: SPY Sharpe 0.60 (CAGR 11.2%, max drawdown −34%); SVXY (−0.5×) Sharpe 0.27,
+    max drawdown −78%.
+  - **S1 primary (z > 1, daily, t+1):** Sharpe A 0.14, B 0.15, C 0.38, D 0.34, E 0.40; VIX
+    0.50. Every fear model trails VIX and SPY buy-and-hold. Turnover-matched random in/out
+    switching averages 0.55, and the fear rules beat only 2–28% of the random paths: fear
+    exits come at bad times (after sell-offs, before rebounds), matching Phases 7–8.
+  - **S2 primary (cash, daily, t+1):** A −0.22, B −0.22, C −0.66, D −0.44, **E +0.28**; VIX
+    −0.12. E beats VIX by 0.40 and 77% of the random paths, with max drawdown −38% vs SVXY's −78%.
+    It is not significant after deflation.
+  - Best fear variant: D, S1 z > 1.5, weekly, Sharpe 0.70; **highest deflated Sharpe 0.34**
+    (nothing near 0.95). 40% of fear variants beat their VIX counterpart; 4% beat SPY.
+  - **Same-day close:** better than t+1 in 26 of 60 pairs (mean Sharpe −0.02): no gain.
+  - Costs: S1 moves ≤ 0.04 Sharpe over 0–5 bp. S2 moves by up to ~0.3 over 5–20 bp (E 0.37 →
+    0.09).
 
 ### Phase 10 — Report and exports
 - `notebooks/report.ipynb` (validation-report structure), `docs/METHODS.md` (intuition + formula +
