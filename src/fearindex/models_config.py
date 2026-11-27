@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +21,7 @@ class ScoringConfig(_Frozen):
     batch_size: PositiveInt
     max_length: PositiveInt
     device: Literal["auto", "cuda", "cpu"] = "auto"
+    chunk_rows: PositiveInt = 4096
 
 
 class HfModel(_Frozen):
@@ -84,12 +86,29 @@ class EvaluationConfig(_Frozen):
     seed: int
 
 
+class Stage2Config(_Frozen):
+    """Phase 5 stage 2. threshold and cap stay null until chosen from in-sample data; `floor`
+    sends each session's top-`floor` articles to the LLM even when below the threshold."""
+
+    in_sample_end: date
+    report_thresholds: tuple[float, ...]
+    report_caps: tuple[PositiveInt, ...]
+    threshold: float | None = Field(default=None, ge=0, le=1)
+    cap: PositiveInt | None = None
+    floor: int = Field(default=0, ge=0)
+
+    @property
+    def frozen(self) -> bool:
+        return self.threshold is not None and self.cap is not None
+
+
 class ModelsConfig(_Frozen):
     scoring: ScoringConfig
     evaluation: EvaluationConfig
     tone: dict[str, ToneModel]
     zeroshot: dict[str, ZeroShotModel]
     llm: dict[str, LlmModel] = Field(default_factory=dict)
+    stage2: Stage2Config | None = None
 
     @model_validator(mode="after")
     def _unique_keys(self) -> ModelsConfig:

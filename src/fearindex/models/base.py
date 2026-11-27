@@ -106,26 +106,46 @@ def batches(items: pd.DataFrame, size: int) -> Iterable[pd.DataFrame]:
         yield items.iloc[start : start + size]
 
 
+def _score_batch(scorer: Scorer, batch: pd.DataFrame) -> pd.DataFrame:
+    probs = scorer.score(batch["text"].tolist()).reset_index(drop=True)
+    mid = scorer.model_id
+    frame = probs.assign(
+        article_id=batch["article_id"].to_numpy(),
+        model=mid.key,
+        model_rev=mid.model_rev,
+        prompt_ver=mid.prompt_ver,
+    )
+    return validate_scores(frame)
+
+
 def score_items(
     scorer: Scorer,
     items: pd.DataFrame,
     store: ScoreStore,
     batch_size: int,
     on_batch: Callable[[int, int], None] = lambda done, total: None,
+    chunk_rows: int = 1,
 ) -> int:
-    """Score every item (article_id, text) not yet in the store; returns how many were scored."""
+    """Score every item (article_id, text) not yet in the store; returns how many were scored.
+
+    Batches are buffered and written as one parquet chunk once `chunk_rows` rows are pending
+    (default: every batch), so a crash loses at most one chunk and a rerun resumes.
+    """
     todo = items[~items["article_id"].isin(store.done(scorer.model_id))]
-    scored = 0
+    scored, pending = 0, []
     for batch in batches(todo, batch_size):
-        probs = scorer.score(batch["text"].tolist()).reset_index(drop=True)
-        mid = scorer.model_id
-        frame = probs.assign(
-            article_id=batch["article_id"].to_numpy(),
-            model=mid.key,
-            model_rev=mid.model_rev,
-            prompt_ver=mid.prompt_ver,
-        )
-        store.append(validate_scores(frame))
+        pending.append(_score_batch(scorer, batch))
         scored += len(batch)
+        if sum(map(len, pending)) >= chunk_rows:
+            store.append(pd.concat(pending, ignore_index=True))
+            pending = []
         on_batch(scored, len(todo))
+    if pending:
+        store.append(pd.concat(pending, ignore_index=True))
     return scored
+
+
+def by_length(items: pd.DataFrame) -> pd.DataFrame:
+    """Items ordered by text length (less padding per batch); ties keep their order."""
+    order = items["text"].str.len().to_numpy().argsort(kind="stable")
+    return items.iloc[order].reset_index(drop=True)

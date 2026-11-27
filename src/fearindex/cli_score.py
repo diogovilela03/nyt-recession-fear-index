@@ -11,13 +11,15 @@ import os
 from pathlib import Path
 from typing import Annotated
 
+import pandas as pd
 import typer
 
+from fearindex.cli_stage2 import stage2_cmd, stage2_plan_cmd
 from fearindex.config import Settings
 from fearindex.data.cache import write_bytes_durable
 from fearindex.evaluation.gold_report import fit_temperatures, gold_report, joined
 from fearindex.gold_config import load_gold_config
-from fearindex.models.base import ScoreStore, score_items
+from fearindex.models.base import ScoreStore, by_length, score_items
 from fearindex.models.gold import (
     SplitLockedError,
     check_split,
@@ -29,8 +31,10 @@ from fearindex.models.registry import build_scorer
 from fearindex.models_config import load_models_config
 
 score_app = typer.Typer(
-    help="Phase 4: score articles with models A-D.", pretty_exceptions_show_locals=False
+    help="Phase 4: score articles with models A-E.", pretty_exceptions_show_locals=False
 )
+score_app.command("stage2-plan")(stage2_plan_cmd)
+score_app.command("stage2")(stage2_cmd)
 evaluate_app = typer.Typer(help="Phase 4: gold-set metrics.", pretty_exceptions_show_locals=False)
 
 
@@ -54,7 +58,7 @@ def _write_json(path: Path, payload: dict) -> None:
 
 @score_app.command("gold")
 def score_gold_cmd(
-    model: Annotated[list[str], typer.Option("--model", "-m", help="Model key(s): A, B, C, D")],
+    model: Annotated[list[str], typer.Option("--model", "-m", help="Model keys, e.g. A or E8")],
     split: str = typer.Option("dev", help="dev, or test with --final"),
     final: bool = typer.Option(False, "--final", help="The single, logged test-split run"),
 ) -> None:
@@ -82,6 +86,42 @@ def score_gold_cmd(
         typer.echo(
             f"logged final run -> {log_final_run(settings.data_dir, 'score_gold_test', ids)}"
         )
+
+
+@score_app.command("corpus")
+def score_corpus_cmd(
+    model: Annotated[list[str], typer.Option("--model", "-m", help="Model key(s): A, B, C, D")],
+    limit: int = typer.Option(0, help="Score at most this many new articles (0 = all)"),
+) -> None:
+    """Phase 5 stage 1: score every filtered article (resumable overnight run, scores only)."""
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    settings, mcfg = Settings(), load_models_config()
+    try:
+        [model_id_of(k, mcfg) for k in model]
+    except (KeyError, ValueError) as exc:
+        _fail(f"score corpus: {exc}")
+    if bad := [k for k in model if k in mcfg.llm]:
+        _fail(f"score corpus: {bad} are LLMs; they score the capped stage-2 set only")
+    path = settings.data_dir / "interim" / "articles.parquet"
+    items = by_length(pd.read_parquet(path, columns=["article_id", "text"]))
+    for key in model:
+        _score_corpus_one(key, items, settings, mcfg, limit)
+
+
+def _score_corpus_one(key: str, items: pd.DataFrame, settings: Settings, mcfg, limit: int) -> None:
+    store = ScoreStore(_store_root(settings), key)
+    todo = items[~items["article_id"].isin(store.done(model_id_of(key, mcfg)))]
+    cached = len(items) - len(todo)
+    todo = todo.head(limit) if limit else todo
+    typer.echo(f"  {key}: {cached} cached, {len(todo)} to score")
+    scorer, step = build_scorer(key, mcfg), max(len(todo) // 20, 1)
+
+    def progress(done: int, total: int) -> None:
+        if done // step != (done - mcfg.scoring.batch_size) // step or done == total:
+            typer.echo(f"    {key}: {done}/{total}")
+
+    sc = mcfg.scoring
+    score_items(scorer, todo, store, sc.batch_size, progress, chunk_rows=sc.chunk_rows)
 
 
 @evaluate_app.command("gold")

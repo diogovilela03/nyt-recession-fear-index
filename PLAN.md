@@ -298,12 +298,45 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   prompt file. The dev split has only 9 human-relevant articles, so dev is a sanity check, not a
   basis for fine prompt tuning; labelling draw orders 201-400 (all test) would sharpen the test
   estimates.
+- Size comparison (2026-11-26): **E8 = Qwen3-8B** Q4_K_M, same prompt, 10 GPU layers, ~1.5 s per
+  article. On dev (9 relevant): relevance F1 0.71 vs E's 0.67, stance macro-F1 0.27 vs 0.78; too
+  few articles to rank them, so the test-split run decides.
+- **Disclosure for the methods note:** in adjudication (23 human-vs-reference disagreements,
+  blind A/B) Diogo sided with the Llama 3.3 70B reference 18 times and with Diogo's first label
+  5 times, so on these hard cases the gold set leans towards the reference model. Agreement of
+  any LLM with Llama-like judgements may be slightly flattered on those articles.
+- **Budget exception (1.10):** the reference annotator cost about $0.05 of Hugging Face credit
+  (Diogo's $5 top-up), the only spend so far; everything else is local and free.
 
 ### Phase 5 — Full-corpus scoring (two-stage)
 - A–D on every filtered article; E on the D-ranked most-relevant articles, capped per trading
   day (cap fixed in-sample). Resumable overnight runs.
 - **Accept**: 100% of filtered articles scored by D; E coverage per day reported; a check that
   the D→E handoff threshold and cap were set using in-sample data only; no model trained on NYT text.
+- Implementation notes (2026-11-26): stage 1 is `score corpus` (A-D on all 206,100 filtered
+  articles, shortest first, 4,096-row resumable chunks; ~12 h for D on the 1050 Ti). Stage 2 picks,
+  per trading session, the articles with D `p_relevant` ≥ threshold, best first, up to the cap;
+  `score stage2-plan` reports coverage for candidate thresholds and caps on **in-sample sessions
+  (≤ 2022-12-31) only**, and `score stage2` refuses to run until both are frozen in
+  `configs/models.yaml`. Per-session coverage is written to `stage2_coverage_<model>.parquet`.
+  Gold-set articles are scored as part of the corpus with the same frozen configs; that is not
+  an evaluation, and the test split's metrics stay locked until the logged final run.
+- Stage-2 rule frozen (2026-11-26, owner-approved): **threshold 0.05, cap 15, floor 3**.
+  - D turned out much stricter than assumed (mean p_relevant 0.02, 73 articles per session):
+    in-sample, only ~2.5 articles per session pass 0.05, so E scores ~10.5k articles
+    (not the 45–60k first estimated; ~2.5 h).
+  - Dev relevance recall is flat at 5/9 for thresholds 0.02–0.2 and drops above, so a low
+    threshold costs nothing in precision that matters (E judges relevance itself).
+  - The cap only binds on news-flood days (p90 = 5 articles above 0.05).
+  - **Floor (a change from the original rule):** each session's top-3 D articles go to E even
+    below the threshold. Without it, 16% of in-sample sessions would have no E reading; with it,
+    every session is observed, and quiet days enter Phase 6 as low-fear, low-relevance readings.
+    Phase 6 should therefore weight articles by E's p_relevant and set each session's
+    observation variance from the effective number of relevant articles, so these readings
+    move the Kalman state only a little.
+- Run notes: D hit CUDA out-of-memory on its last 216 (longest) articles with other apps
+  holding ~1.2 GB of the 4 GB GPU; the HF scorers now halve a batch on OOM, and those 216 were
+  scored on CPU with the same pinned model.
 
 ### Phase 6 — Aggregation and continuity
 - Daily weighted means, Kalman (parameter fitted in-sample), EWMA, attention share, expanding z-scores.

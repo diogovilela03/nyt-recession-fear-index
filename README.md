@@ -175,10 +175,11 @@ conda run -n fearindex python -m fearindex gold label --adjudicate
 Models A-D are Hugging Face classifiers (pinned in `configs/models.yaml`, loaded from the local
 cache). Model E is Qwen3.5-4B run by a local llama.cpp server: put the official Vulkan build in
 `tools/llama.cpp/b12600/` and the GGUF in `tools/models/qwen3.5-4b/` (see `docs/PROBES.md`).
+E8 (Qwen3-8B, `tools/models/qwen3-8b/`) is the size comparison, run on the gold set only.
 Scores hold probabilities only and resume where they stopped.
 
 ```bash
-conda run -n fearindex python -m fearindex score gold -m A -m B -m C -m D -m E --split dev
+conda run -n fearindex python -m fearindex score gold -m A -m B -m C -m D -m E -m E8 --split dev
 ```
 
 ```bash
@@ -187,6 +188,27 @@ conda run -n fearindex python -m fearindex evaluate gold --split dev
 
 The test split is locked: `--split test --final` is refused until Phase 3 is closed, and every
 final run is logged in `data/processed/final_runs.jsonl`.
+
+## Phase 5: full-corpus scoring
+
+Stage 1 scores every filtered article with A-D (an overnight run; rerun to resume):
+
+```bash
+conda run -n fearindex python -m fearindex score corpus -m D -m A -m B -m C
+```
+
+Stage 2 runs E on the articles D rates most relevant: per trading session, every article with
+D `p_relevant` ≥ 0.05 plus at least the session's top 3, at most 15. The rule
+(`stage2.threshold`, `cap`, `floor` in `configs/models.yaml`) was frozen from the in-sample
+report:
+
+```bash
+conda run -n fearindex python -m fearindex score stage2-plan
+```
+
+```bash
+conda run -n fearindex python -m fearindex score stage2 -m E
+```
 
 ## Tests
 

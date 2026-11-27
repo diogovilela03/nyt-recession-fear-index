@@ -309,6 +309,12 @@ Neither terms page could be fetched automatically; Diogo pasted both in full. Re
   article** with a warm cache (server start ~17 s); the 60 dev articles took 72 s. Phase 5 at
   ~50k articles is therefore ~12 hours.
 
+- **Size comparison model (E8, 2026-11-26):** Qwen3-8B (Apache 2.0), Unsloth GGUF
+  `unsloth/Qwen3-8B-GGUF` @ `a6adef130ffb`, `Qwen3-8B-Q4_K_M.gguf` (5.03 GB), same runtime and
+  prompt as E. Its layers are larger, so the device-lost limit comes earlier: 10 GPU layers work,
+  12+ fail. About 1.5 s per article (60 dev articles in 105 s including server start), so it is
+  used on the gold set only, as PLAN 1.4 intends.
+
 ## GPU / PyTorch ✅
 
 - Driver 457.49 (CUDA 11.x only) → `torch==2.7.1+cu118`.

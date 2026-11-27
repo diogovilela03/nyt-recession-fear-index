@@ -14,7 +14,14 @@ from fearindex.config import Settings
 from fearindex.gold.labels import LabelEvent, append_label, now_utc
 from fearindex.gold_config import load_gold_config
 from fearindex.models import hf_models
-from fearindex.models.base import ModelId, ScoreError, ScoreStore, score_items, validate_scores
+from fearindex.models.base import (
+    ModelId,
+    ScoreError,
+    ScoreStore,
+    by_length,
+    score_items,
+    validate_scores,
+)
 from fearindex.models.gold import SplitLockedError, check_split, labelled_items, model_id_of
 from fearindex.models_config import Hypotheses, load_hypotheses, load_models_config
 
@@ -49,6 +56,21 @@ def test_store_resumes_and_keys_on_revision_and_prompt(tmp_path: Path) -> None:
     other = FakeScorer(prompt="hyp_v2")
     assert store.done(other.model_id) == set()  # a new prompt version is a new score set
     assert "synthetic" not in pd.read_parquet(tmp_path / "A" / "part-000000.parquet").to_string()
+
+
+def test_chunked_writes_buffer_batches_and_flush_the_tail(tmp_path: Path) -> None:
+    store = ScoreStore(tmp_path, "A")
+    scorer = FakeScorer()
+    assert score_items(scorer, items(7), store, batch_size=2, chunk_rows=4) == 7
+    sizes = [len(pd.read_parquet(p)) for p in sorted((tmp_path / "A").glob("part-*.parquet"))]
+    assert sizes == [4, 3] and scorer.calls == 4
+
+
+def test_by_length_orders_short_texts_first_without_mutating() -> None:
+    frame = pd.DataFrame({"article_id": ["a", "b", "c"], "text": ["xxx", "x", "xx"]})
+    out = by_length(frame)
+    assert list(out["article_id"]) == ["b", "c", "a"]
+    assert list(frame["article_id"]) == ["a", "b", "c"]
 
 
 def test_validate_scores_rejects_bad_probabilities() -> None:
@@ -207,3 +229,35 @@ def test_cli_refuses_test_split_and_unknown_models(labelled) -> None:
 def test_cli_evaluate_without_scores_fails(labelled) -> None:
     result = runner.invoke(cli.app, ["evaluate", "gold"])
     assert result.exit_code == 1 and "score gold" in result.output
+
+
+def test_cli_score_corpus_resumes_and_refuses_llms(labelled) -> None:
+    _, data_dir = labelled
+    n = len(pd.read_parquet(data_dir / "interim" / "articles.parquet"))
+    first = runner.invoke(cli.app, ["score", "corpus", "-m", "A", "--limit", "5"])
+    assert first.exit_code == 0 and "0 cached, 5 to score" in first.output, first.output
+    rest = runner.invoke(cli.app, ["score", "corpus", "-m", "A"])
+    assert f"5 cached, {n - 5} to score" in rest.output
+    assert len(ScoreStore(data_dir / "processed" / "scores", "A").load()) == n
+    llm = runner.invoke(cli.app, ["score", "corpus", "-m", "E"])
+    assert llm.exit_code == 1 and "stage-2" in llm.output
+
+
+def test_split_on_oom_halves_batches_until_they_fit_and_keeps_order() -> None:
+    import torch
+
+    from fearindex.models.hf_models import split_on_oom
+
+    seen: list[int] = []
+
+    def run(texts: list[str]) -> np.ndarray:
+        seen.append(len(texts))
+        if len(texts) > 2:
+            raise torch.cuda.OutOfMemoryError("synthetic")
+        return np.array([[float(t)] for t in texts])
+
+    out = split_on_oom(run, [str(i) for i in range(7)])
+    assert out[:, 0].tolist() == list(range(7))
+    assert seen == [7, 3, 1, 2, 4, 2, 2]  # each oversize batch halves until it fits
+    with pytest.raises(torch.cuda.OutOfMemoryError):
+        split_on_oom(lambda t: (_ for _ in ()).throw(torch.cuda.OutOfMemoryError("x")), ["a"])

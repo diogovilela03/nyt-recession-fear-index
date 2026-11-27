@@ -37,6 +37,23 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     return e / e.sum(axis=-1, keepdims=True)
 
 
+def split_on_oom(run, texts: list[str]) -> np.ndarray:
+    """run(texts) -> rows; on CUDA out-of-memory, free the cache and score each half alone.
+
+    A batch of long texts can exceed a 4 GB GPU late in an overnight run; halving keeps it going
+    instead of crashing. A single text that still does not fit re-raises."""
+    import torch
+
+    try:
+        return run(texts)
+    except torch.cuda.OutOfMemoryError:
+        if len(texts) == 1:
+            raise
+        torch.cuda.empty_cache()
+        mid = len(texts) // 2
+        return np.concatenate([split_on_oom(run, texts[:mid]), split_on_oom(run, texts[mid:])])
+
+
 def label_index(id2label: dict[int, str], name: str) -> int:
     """Index of a label by name, case-insensitive (models disagree on case and order)."""
     matches = [i for i, lab in id2label.items() if lab.casefold() == name.casefold()]
@@ -64,6 +81,9 @@ class ToneScorer:
         return pd.DataFrame({"p_relevant": np.nan, **out})
 
     def _logits(self, texts: list[str]) -> np.ndarray:
+        return split_on_oom(self._logits_once, texts)
+
+    def _logits_once(self, texts: list[str]) -> np.ndarray:
         import torch
 
         enc = self.tok(
@@ -96,6 +116,11 @@ class ZeroShotScorer:
 
     def _entail_logodds(self, texts: list[str], hypothesis: str) -> np.ndarray:
         """log P(entail) - log P(not entail) per text (2-class NLI head)."""
+        logits = split_on_oom(lambda batch: self._nli_logits(batch, hypothesis), texts)
+        logp = np.log(_softmax(logits) + 1e-12)
+        return logp[:, self.entail] - np.log(np.clip(1 - np.exp(logp[:, self.entail]), 1e-12, None))
+
+    def _nli_logits(self, texts: list[str], hypothesis: str) -> np.ndarray:
         import torch
 
         enc = self.tok(
@@ -107,9 +132,7 @@ class ZeroShotScorer:
             return_tensors="pt",
         )
         with torch.no_grad():
-            logits = self.model(**enc.to(self.device)).logits.float().cpu().numpy()
-        logp = np.log(_softmax(logits) + 1e-12)
-        return logp[:, self.entail] - np.log(np.clip(1 - np.exp(logp[:, self.entail]), 1e-12, None))
+            return self.model(**enc.to(self.device)).logits.float().cpu().numpy()
 
 
 _ORDER = ("fear", "neutral_mixed", "no_fear")

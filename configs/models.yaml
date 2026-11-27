@@ -4,6 +4,7 @@ scoring:
   batch_size: 32
   max_length: 256            # tokens; headline + abstract fit well inside this
   device: auto               # cuda when available, else cpu (never assumed)
+  chunk_rows: 4096           # corpus runs write one parquet chunk per ~4k scores (resume unit)
 
 evaluation:
   baseline: A                # paired tests are against FinBERT (PLAN.md Phase 4)
@@ -51,3 +52,30 @@ llm:                         # E: small instruct LLM via llama.cpp (docs/PROBES.
     context: 4096
     top_logprobs: 20
     timeout_s: 120
+  E8:                        # size comparison only (PLAN 1.4): same prompt and runtime, 8B weights
+    name: qwen3_8b
+    hf_id: unsloth/Qwen3-8B-GGUF
+    revision: a6adef130ffb23ddaf1a62fec9dced968c9bc482
+    gguf: tools/models/qwen3-8b/Qwen3-8B-Q4_K_M.gguf
+    base_model: Qwen/Qwen3-8B
+    fallback: none
+    runtime: tools/llama.cpp/b12600
+    gpu_layers: 10           # partial offload; 12+ loses the Vulkan device (8B layers are larger)
+    device: Vulkan0
+    prompt: llm_stance_v1.txt
+    port: 8091
+    context: 4096
+    top_logprobs: 20
+    timeout_s: 180
+
+stage2:                      # Phase 5: E scores D's most relevant articles, capped per session
+  in_sample_end: 2022-12-31  # threshold, cap and floor are chosen from sessions up to here only
+  report_thresholds: [0.02, 0.05, 0.1, 0.3, 0.5]
+  report_caps: [10, 15, 20]
+  # Frozen 2026-11-26 from the in-sample report + dev recall (owner-approved): D is strict
+  # (mean p_relevant 0.02); dev recall is flat at 5/9 for thresholds 0.02-0.2 and drops above.
+  # The cap only binds on news-flood days (p90 = 5 above 0.05). The floor removes the 16% of
+  # sessions that would have no E reading, so quiet days are observed as low-fear, low-weight.
+  threshold: 0.05
+  cap: 15
+  floor: 3                   # each session's top-3 D articles go to E regardless of threshold
