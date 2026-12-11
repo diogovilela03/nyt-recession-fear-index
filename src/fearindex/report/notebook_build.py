@@ -24,6 +24,12 @@ FINAL = "market_oos" in art.final_runs()
 
 def show(frame, empty="pending: not produced yet"):
     display(frame if frame is not None else Markdown(f"*{empty}*"))
+
+
+def show_oos(frame):
+    # shown only once the single final run is logged
+    display(Markdown("**Out-of-sample (2023-01 to 2026-10)**"))
+    show(frame if FINAL else None, "pending: the final run is not logged yet")
 """
 
 CELLS: list[tuple[str, str]] = [
@@ -92,9 +98,14 @@ articles.""",
         "md",
         """## 4. External validation
 Correlation of each index with VIX and with the EPU index (Baker, Bloom and Davis), of NYT
-attention with GDELT recession attention, and between models (in-sample).""",
+attention with GDELT recession attention, and between models. Columns ending in `_in` are
+in-sample and `_oos` out-of-sample. `pearson_changes` correlates 22-session changes, a stricter
+test than levels.""",
     ),
-    ("code", 'show(art.table("market_insample_validation"))'),
+    (
+        "code",
+        'show(fg.validation_table(art) if FINAL else art.table("market_insample_validation"))',
+    ),
     (
         "md",
         """## 5. Predictive tests (Phase 7)
@@ -105,28 +116,40 @@ positive Diebold–Mariano statistic means fear helps; `p` is one-sided.""",
     (
         "code",
         """show(fg.h1_table(art))
-display(Markdown("**Out-of-sample H1**"))
-show(fg.h1_table(art, "oos") if FINAL else None, "pending: the final run is not logged yet")""",
+show_oos(fg.h1_table(art, "oos"))""",
     ),
     ("md", "Diebold–Mariano statistics for every volatility target (positive = fear helps):"),
-    ("code", 'show(fg.family_pivot(art, "forecast"))'),
+    (
+        "code",
+        """show(fg.family_pivot(art, "forecast"))
+show_oos(fg.family_pivot(art, "forecast", mode="oos"))""",
+    ),
     ("md", "Return and ΔVIX regressions: Newey–West t-statistics of the fear coefficient:"),
-    ("code", 'show(pd.concat([fg.family_pivot(art, "returns"), fg.family_pivot(art, "dvix")]))'),
+    (
+        "code",
+        """show(pd.concat([fg.family_pivot(art, "returns"), fg.family_pivot(art, "dvix")]))
+show_oos(pd.concat([fg.family_pivot(art, f, mode="oos") for f in ("returns", "dvix")])
+         if FINAL else None)""",
+    ),
     ("md", "Granger F-statistics in both directions (fear changes vs market series):"),
-    ("code", 'show(fg.family_pivot(art, "granger"))'),
+    (
+        "code",
+        """show(fg.family_pivot(art, "granger"))
+show_oos(fg.family_pivot(art, "granger", mode="oos"))""",
+    ),
     (
         "md",
         """## 6. Sectors and H2 (Phase 8)
 E tagged its relevant articles by GICS sector. A sector series is kept only with enough
-volume. **H2:** fear predicts XLY − XLP over the next week with a negative sign
+in-sample volume. **H2:** fear predicts XLY − XLP over the next week with a negative sign
 (one-sided `p`).""",
     ),
     (
         "code",
         """show(art.table("sectors_insample_volume"))
 show(art.table("sectors_insample_crosscheck"))
-tests = art.table("sectors_insample_tests")
-show(tests[tests["is_h2"]][["model", "target", "horizon", "coef", "stat", "p", "n"]])""",
+show(fg.h2_table(art))
+show_oos(fg.h2_table(art, "oos"))""",
     ),
     (
         "md",
@@ -141,11 +164,23 @@ deflated Sharpe ratio counts every variant ever tried.""",
         "code",
         """fig = fg.sharpe_figure(art)
 show(fg.backtest_pivot(art))
-v = art.table("backtest_insample_variants")
-show(v[v["kind"] == "fear"].nlargest(10, "deflated_sharpe")[
-    ["variant", "sharpe", "max_drawdown", "deflated_sharpe", "sharpe_minus_vix"]])
+show(fg.top_variants(art))
 show(art.table("backtest_insample_random"))
 show(art.table("backtest_insample_meta"))""",
+    ),
+    (
+        "md",
+        """The same tables for the out-of-sample period, the fair test. The top variants are picked
+after seeing the results, so read their deflated Sharpe ratio rather than their Sharpe.""",
+    ),
+    (
+        "code",
+        """show_oos(fg.backtest_pivot(art, "oos"))
+if FINAL:
+    fig = fg.sharpe_figure(art, "oos")
+    show(fg.top_variants(art, "oos"))
+    show(art.table("backtest_oos_random"))
+    show(art.table("backtest_oos_meta"))""",
     ),
     (
         "md",

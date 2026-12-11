@@ -253,6 +253,32 @@ def test_figures_read_artifacts(tmp_path: Path) -> None:
     assert fg.status(art)["logged"].iloc[2]
 
 
+def test_out_of_sample_tables_appear_only_when_they_exist(tmp_path: Path) -> None:
+    art = fg.Artifacts(_artifacts(tmp_path))
+    corr = pd.DataFrame({"left": ["A"], "right": ["VIX"], "pearson": [0.3]})
+    corr.to_parquet(art.eval / "market_insample_validation.parquet")
+    assert list(fg.validation_table(art)["pearson"]) == [0.3]  # in-sample alone
+    assert fg.h2_table(art, "oos") is None and fg.top_variants(art, "oos") is None
+    assert fg.sharpe_figure(art, "oos") is None
+
+    corr.assign(pearson=0.5).to_parquet(art.eval / "market_oos_validation.parquet")
+    both = fg.validation_table(art).loc[0]
+    assert (both["pearson_in"], both["pearson_oos"]) == (0.3, 0.5)
+
+    h2 = {"target": "XLY-XLP", "horizon": 1, "coef": 0.1, "stat": 1.0, "p": 0.8, "n": 200}
+    pd.DataFrame([{"model": m, "is_h2": m == "C", **h2} for m in "CD"]).to_parquet(
+        art.eval / "sectors_oos_tests.parquet"
+    )
+    assert list(fg.h2_table(art, "oos")["model"]) == ["C"]
+
+    rows = [("a", "fear", 0.1), ("b", "fear", 0.3), ("v", "vix", 0.9)]
+    variants = pd.DataFrame(rows, columns=["variant", "kind", "deflated_sharpe"])
+    variants.assign(sharpe=1.0, max_drawdown=-0.1, sharpe_minus_vix=0.0).to_parquet(
+        art.eval / "backtest_oos_variants.parquet"
+    )
+    assert list(fg.top_variants(art, "oos")["variant"]) == ["b", "a"]  # fear variants only
+
+
 def test_notebook_source_compiles() -> None:
     nb = build()
     assert len(nb.cells) == len(CELLS) and nb.cells[1].cell_type == "code"

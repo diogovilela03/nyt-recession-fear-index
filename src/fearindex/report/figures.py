@@ -118,6 +118,31 @@ def family_pivot(art: Artifacts, family: str, value: str = "stat", mode: str = "
     return sub.pivot(index="target", columns="model", values=value)
 
 
+def validation_table(art: Artifacts) -> pd.DataFrame | None:
+    """In-sample correlations with the out-of-sample ones alongside (if they exist)."""
+    insample, oos = (art.table(f"market_{m}_validation") for m in ("insample", "oos"))
+    if insample is None or oos is None:
+        return insample
+    return insample.merge(oos, on=["left", "right"], how="left", suffixes=("_in", "_oos"))
+
+
+def h2_table(art: Artifacts, mode: str = "insample") -> pd.DataFrame | None:
+    tests = art.table(f"sectors_{mode}_tests")
+    if tests is None:
+        return None
+    cols = ["model", "target", "horizon", "coef", "stat", "p", "n"]
+    return tests[tests["is_h2"]][cols].reset_index(drop=True)
+
+
+def top_variants(art: Artifacts, mode: str = "insample", n: int = 10) -> pd.DataFrame | None:
+    """The fear variants with the highest deflated Sharpe ratio."""
+    v = art.table(f"backtest_{mode}_variants")
+    if v is None:
+        return None
+    cols = ["variant", "sharpe", "max_drawdown", "deflated_sharpe", "sharpe_minus_vix"]
+    return v[v["kind"] == "fear"].nlargest(n, "deflated_sharpe")[cols]
+
+
 def backtest_pivot(art: Artifacts, mode: str = "insample", value: str = "sharpe"):
     v = art.table(f"backtest_{mode}_variants")
     if v is None:
@@ -128,6 +153,8 @@ def backtest_pivot(art: Artifacts, mode: str = "insample", value: str = "sharpe"
 
 def sharpe_figure(art: Artifacts, mode: str = "insample"):
     pivot = backtest_pivot(art, mode)
+    if pivot is None:
+        return None
     fig, ax = plt.subplots(figsize=(11, 3.5))
     strategies = [s for s in pivot.index if s not in ("SPY", "SVXY")]
     pivot.loc[strategies].drop(columns="buy_hold", errors="ignore").plot.bar(ax=ax, width=0.8)
@@ -141,7 +168,8 @@ def sharpe_figure(art: Artifacts, mode: str = "insample"):
                 label=f"{asset} buy-and-hold",
             )
     ax.set_ylabel("Sharpe (net, vs T-bills)")
-    ax.set_title("Daily, next-close variants by strategy and signal")
+    period = "in-sample" if mode == "insample" else "out-of-sample"
+    ax.set_title(f"Daily, next-close variants by strategy and signal ({period})")
     ax.legend(ncol=4, fontsize=8)
     fig.tight_layout()
     return fig
