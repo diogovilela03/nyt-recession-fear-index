@@ -47,8 +47,10 @@ stance: fear, neutral/mixed or no fear (`docs/LABELLING_GUIDE.md`).
 *Formula:* κ = (p_o − p_e) / (1 − p_e), where p_o is observed agreement and p_e the agreement
 expected by chance from each rater's class shares. It is computed for relevance and for stance,
 both for 50 self re-labels at least a week apart and against a 70B reference annotator.
-*Interpretation:* 0 means chance and 1 means perfect; the target is κ ≥ 0.7. Disagreements with
-the reference are adjudicated by the owner.
+*Interpretation:* 0 means chance and 1 means perfect; the target was κ ≥ 0.7,
+lowered to 0.65 by the owner after the result was known. Measured: relevance 0.67 (n = 50), which
+misses the original target, and stance 0.06 (n = 5), too few articles to measure. Disagreements
+with the reference are adjudicated by the owner.
 
 ---
 

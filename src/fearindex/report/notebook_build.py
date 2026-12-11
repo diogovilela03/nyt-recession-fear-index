@@ -42,8 +42,27 @@ article text. Everything was decided on in-sample data (2015–2022); the out-of
     (
         "md",
         """## 1. Data
-NYT Archive (2015-01 to 2026-10), filtered to business and economy desks. The funnel shows how
-many articles each step keeps.""",
+NYT Archive (2015-01 to 2026-10), filtered to the Business, Your Money, Technology, The Upshot,
+U.S. and Opinion sections. The funnel shows how many articles each step keeps (`kept`) and
+removes (`dropped`), in order:
+
+| Stage | What it does |
+|---|---|
+| `raw_docs` | Everything downloaded from the NYT APIs |
+| `has_id` | Drops records with neither a URL nor an NYT id |
+| `unique_id` | Drops repeat copies of the same article (monthly files overlap) |
+| `valid_timestamp` | Drops records whose publication time can't be read |
+| `in_window` | Keeps articles published from 2015-01 to 2026-10, US Eastern time |
+| `document_type` | Keeps articles; drops multimedia and other document types |
+| `not_excluded_type` | Drops non-news formats, such as obituaries, videos, reviews and recipes |
+| `section_allowlist` | Keeps only the sections named above |
+| `min_text` | Drops articles with under 25 characters of headline and abstract |
+| `exact_repeats` | Drops articles that repeat another's text exactly |
+| `near_duplicates` | Drops near-identical articles published within three days |
+| `complete_session` | Drops articles published after the last trading session's close |
+
+These steps clean the data; they don't select articles about recession. The models judge
+relevance afterwards.""",
     ),
     ("code", "show(fg.funnel(art))"),
     (
@@ -132,10 +151,19 @@ show(art.table("backtest_insample_meta"))""",
         "md",
         """## 8. Limitations
 - One newsroom (NYT): EPU, a 10-newspaper index, is the independent benchmark.
+- Label reliability missed its original target (κ ≥ 0.7): self-agreement was 0.67 on relevance
+  (n = 50) and 0.06 on stance (n = 5, too few to measure). The owner lowered the target to 0.65
+  after seeing this and kept the labels, before any test-split or out-of-sample result.
 - The gold set is small. The test split is scored once and its confidence intervals are wide.
 - 2016–2022 holds few independent fear episodes. Sharpe ratios have a standard error near
   ±0.4, and the contrarian results rest mostly on the 2019 and 2020 rebounds.
-- In-sample results guided the Phase 9b rules; only the out-of-sample run can confirm them.
+- In-sample results guided the Phase 9b rules; the out-of-sample run did not confirm them.
+- Daily prices only. Signals trade at the close, so any reaction in the minutes or hours after an
+  article appears can't be seen here. The null results apply to daily horizons and don't show
+  whether intraday alpha exists. Testing that would need minute-level prices, verified
+  publication times, article-level signals and realistic trading costs. Because newspaper
+  coverage often follows newswires and the market itself, a faster feed would probably suit it
+  better.
 - NYT content is used for inference and evaluation only: no model was trained on it, and no
   article text appears in this report or the exports.""",
     ),

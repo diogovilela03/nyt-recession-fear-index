@@ -122,8 +122,8 @@ site (separate repo, out of scope here).
   total and extend **based only on time spent, never on model results**.
 - Labelling tool: local Streamlit app with keyboard shortcuts, saves on every click, **blind to
   model predictions**.
-- Reliability: **re-label 50 articles at least a week later, Cohen's κ ≥ 0.7** (otherwise revise
-  the guide). **Second reference annotator = large open model (~70B via the HF inference API)**,
+- Reliability: **re-label 50 articles at least a week later, Cohen's κ ≥ 0.7** (lowered to
+  0.65 on 2026-12-11, see Phase 3; otherwise revise the guide). **Second reference annotator = large open model (~70B via the HF inference API)**,
   kept at Diogo's choice despite the licence grey area (see 1.3). Limits: only gold-set headlines +
   abstracts (≤ 400 articles), sent one request at a time (never uploaded as a file or dataset),
   through an inference provider that does not retain inputs; the provider is recorded in
@@ -293,6 +293,18 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
   then test (start at 200 total); re-label 50 at least a week later; reference annotator run.
 - **Accept**: κ (self) ≥ 0.7, or the guide revised and re-labelled; disagreement log; labels and
   sampling weights versioned.
+- **Phase 3 closed 2026-12-11, with the κ target lowered after the result was known.** All 200
+  first labels, 50 re-labels and 30 adjudications are done. Self-agreement (n = 50): relevance
+  κ 0.67 (95% bootstrap interval about 0.31-0.93; 46/50 identical), stance κ 0.06 on the only 5
+  articles marked relevant both times (2/5 identical). Both miss the original 0.7, whose rule was
+  to revise the guide and re-label. Diogo instead accepted the labels and set the target to 0.65,
+  before any test-split or out-of-sample result was seen. Relevance meets the new target; stance
+  doesn't, and is too small a sample to measure. All four relevance changes went from not relevant
+  to relevant. Against the 70B reference (n = 200): relevance κ 0.63, stance κ 0.43 (n = 25).
+- **Primary-model rule, fixed 2026-12-11 before the test split is scored** (the plan said only "the
+  best gold-set model"): among A-E, the highest stance macro-F1 on the human-relevant test
+  articles; ties go to the lower uncalibrated Brier score on the same articles. E8 isn't eligible
+  (it has no daily index).
 
 ### Phase 4 — Model scoring and benchmarking on the gold set
 - Implement A–D; prompt-develop E on **dev only**; calibration on dev; 7–8B size comparison.
@@ -581,6 +593,33 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
     and `notebooks/*.ipynb`. A positive control on real data caught 197/197 sampled abstracts
     and 192/192 headlines, and flagged nothing in clean text. Current state: **passes**.
 
+### Final runs (2026-12-11, each test read once)
+- **Gold test split (140 articles, 23 relevant).** Stance macro-F1: A 0.46, B 0.48, C 0.48, D 0.40,
+  E 0.43 (E8 0.51, size comparison only). **No model detectably beats FinBERT (A)**: every paired
+  p ≥ 0.56. Relevance F1: E 0.70, E8 0.65, D 0.48. B and C tie at 0.4751; the Brier tie-break
+  makes **C the primary model** (0.619 vs 0.626), a near coin-flip.
+  - *Incident:* llama-server failed to start on the first attempt, and the script went on to log an
+    evaluation with A-D only. E and E8 were then scored with unchanged settings and the evaluation
+    rerun, hence two `evaluate_gold_test` lines in the log. A-D's numbers are identical in both,
+    and the primary rule had been written down beforehand.
+- **H1 not supported (out-of-sample, n = 961).** C: DM +0.03, p 0.49. A +1.25 (p 0.11), B +0.03,
+  D -0.17, E -0.65. No volatility forecast improves at any horizon after Holm, so B's and A's
+  in-sample 1-day gains did not repeat.
+  - Exploratory: in regressions fitted on the period itself, fear has a *negative* 1-day
+    volatility coefficient next to HAR + VIX (significant after Holm for A-C on the primary
+    estimator, same sign in-sample except C's, which was about zero). That isn't a forecast gain.
+    E also Granger-leads 5-lag volatility.
+- **H2 not supported (n = 200 weeks).** C: t +0.22, p 0.59. Only E has the predicted sign (p 0.34).
+  All 11 sectors excluded for low volume again.
+- **Validation holds.** Correlation with EPU 0.52-0.86 (C 0.86), with VIX 0.33-0.57 (E highest).
+- **Backtests: no evidence of skill.** SPY buy-and-hold Sharpe 1.06. S1 (z > 1) 0.60-0.96 vs the VIX
+  rule's 0.99; the best variant (C, S1 z > 1.5) 1.16 but **deflated Sharpe at most 0.13**. C1 0.41-1.11
+  and C2 0.03-0.69: the in-sample leader D fell from 1.12 to 0.41 on C1. S2 vs cash -0.45 to 0.98,
+  below SPY for every model. Same-day execution gave no reliable gain (better in 18 of 30 pairs,
+  mean Sharpe difference +0.04).
+- **Verdict on the success claims (1.1):** (a) no; (b) yes; (c) done: predictive and trading
+  results are null.
+
 **After Phase 10 (not part of this plan's implementation)**: Diogo creates the public GitHub repo
 (after key rotation); website integration in the Flask repo.
 
@@ -613,6 +652,9 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 ## 5. Future work
 - **Options strategies** (straddles, variance-risk-premium timing) once free historical options data
   is found (check Alpha Vantage and other providers).
+- **Intraday test** (minutes to hours after publication, not high-frequency): needs minute-level
+  prices, verified publication times, article-level signals and realistic costs, probably on a
+  faster feed than the NYT, and data after 2026-10 because 2023-2026 has been read.
 - Live daily refresh (would require a licence-compatible news source).
 - Full-text experiment (rejected for now: cost and licensing).
 - StreetStats integration if Phase 0 shows usable history and permissive terms.

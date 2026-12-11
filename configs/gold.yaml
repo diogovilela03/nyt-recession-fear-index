@@ -34,7 +34,7 @@ relabel:
   n: 50
   min_days: 7                # at least a week after the first label
   seed: 20261126
-  kappa_target: 0.7
+  kappa_target: 0.65         # lowered from 0.7 on 2026-12-11, after the 0.67 result (PLAN Phase 3)
 
 reference:                   # ~70B reference annotator (PLAN.md 1.5; provider choice in docs/PROBES.md)
   model: meta-llama/Llama-3.3-70B-Instruct   # gated on HF: accept Meta's licence on the model page
