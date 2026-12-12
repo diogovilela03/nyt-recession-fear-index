@@ -1,12 +1,40 @@
 # fearindex — US Recession-Fear Index from Financial News
 
-Scores US financial news for *recession fear* with open-source models, builds a continuous
-daily index, benchmarks FinBERT against theme-specific models on a hand-labelled gold set,
-and tests predictive power for returns and volatility. See [PLAN.md](PLAN.md) for the full design.
+Does recession fear in the news say anything about the stock market the next day?
+This project scores 206,100 New York Times articles (2015-01 → 2026-10) for *recession fear*
+with five open-source models, turns them into a daily index, checks the models against a
+hand-labelled gold set, and tests the index on returns, volatility, sectors and trading rules.
+Everything was pre-registered in [PLAN.md](PLAN.md); 2015–2022 is in-sample, and
+2023-01 → 2026-10 was held out and read once.
 
-> Status: Phases 0–10 built. Pending, by design: closing the gold set (Phase 3 re-labels and
-> adjudications), then the one-time gold test-split run and the one-time out-of-sample run
-> (`evaluate market --final`). Until then every result is in-sample.
+**Status:** complete. The final gold test-split run and the one-time out-of-sample run are
+done and logged.
+
+## Main findings
+
+At a daily horizon there is no evidence that NYT recession fear helps predict US markets.
+
+- **The index measures something real.** Out-of-sample it correlates 0.52–0.86 with the
+  Economic Policy Uncertainty index and 0.33–0.57 with VIX (index levels).
+- **No model is detectably better than FinBERT** at judging fear. All paired tests on the
+  gold test split have p ≥ 0.56. The test split holds only 23 relevant articles, so it can't
+  separate the models.
+- **Volatility forecasts don't improve** (H1). For the primary model, the Diebold–Mariano
+  statistic out-of-sample is +0.03 (p = 0.49).
+- **Sector rotation isn't supported** (H2): fear didn't predict cyclicals lagging defensives.
+- **No trading rule shows skill.** The best of 130 variants out-of-sample has a Sharpe ratio
+  of 1.16 against 1.06 for holding SPY, and a deflated Sharpe ratio of 0.13.
+
+## Read the results
+
+- [notebooks/report.ipynb](notebooks/report.ipynb): the validation report, in-sample and
+  out-of-sample side by side.
+- [docs/report_guide.html](docs/report_guide.html): a reading guide to the report, with the
+  theory behind each section and interactive charts. Download it and open it in a browser.
+- [docs/METHODS.md](docs/METHODS.md): every technique, explained.
+- [docs/PROBES.md](docs/PROBES.md): which data sources were tried, and why some were dropped.
+
+The rest of this README is the run book for reproducing everything.
 
 ## Setup (Windows, Miniconda)
 
@@ -349,5 +377,12 @@ conda run -n fearindex ruff check .
 
 - `src/fearindex/` — package (config, data clients and cache, probes, CLI)
 - `tests/` — pytest, no network
-- `legacy/original_notebook.ipynb` — the original submission (key removed), kept as the baseline
+- `legacy/original_notebook.ipynb` — the original submission, kept as the baseline (key removed;
+  outputs cleared because they held third-party article text)
 - `data/` — gitignored: raw API responses, derived artifacts, exports
+
+## Licence
+
+Code and documentation: [MIT](LICENSE). The licence does not cover any third-party data.
+No NYT content is in this repository; the NYT data must be fetched with your own key under
+[NYT's terms](https://developer.nytimes.com/terms). Data provided by The New York Times.
