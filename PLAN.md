@@ -225,7 +225,7 @@ market_sentiment/
 ├── configs/                # YAML: desk/section allowlist, models, prompts, windows, strategies
 ├── prompts/                # versioned prompt files (e.g. llm_stance_v1.txt)
 ├── docs/                   # LABELLING_GUIDE.md, METHODS.md, PROBES.md, DECISIONS.md
-├── legacy/                 # original notebook (key removed) — the "before" picture
+├── legacy/                 # original notebook, kept locally (gitignored, not published)
 ├── src/fearindex/
 │   ├── config.py           # pydantic-settings: .env + YAML
 │   ├── cli.py              # Typer: fetch | build-articles | gold | score | aggregate | evaluate | backtest | export
@@ -258,7 +258,7 @@ batched, cached by (article_id, model_rev, prompt_ver), and resumable.
 - `git init`; `.gitignore` (data/, .env, caches, model weights); `.env.example`; conda env
   `fearindex` (Python 3.11); `pyproject.toml`; ruff + pre-commit; pytest skeleton.
 - Check PyTorch CUDA support for the GTX 1050 Ti (pin a compatible build if needed); llama.cpp GPU build.
-- Move the original notebook to `legacy/`, replace the hardcoded key with an `os.environ` lookup.
+- Move the original notebook to `legacy/` (kept locally, not published), replace the hardcoded key with an `os.environ` lookup.
   **Diogo rotates the NewsAPI key.**
 - Probes: ~~AV~~ (premium-only) and NewsAPI (30 days only) done; FRED series availability (incl.
   HY OAS history); StreetStats (401, dropped). **Revision 1:** NYT Archive (2 months: density per

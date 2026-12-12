@@ -8,6 +8,7 @@
 /data/
 
 /*.pdf
+/legacy/
 
 # Model weights and caches (root only, so the package's src/fearindex/models/ code is NOT ignored)
 /models/

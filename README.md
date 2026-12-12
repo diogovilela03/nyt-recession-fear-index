@@ -377,8 +377,6 @@ conda run -n fearindex ruff check .
 
 - `src/fearindex/` — package (config, data clients and cache, probes, CLI)
 - `tests/` — pytest, no network
-- `legacy/original_notebook.ipynb` — the original submission, kept as the baseline (key removed;
-  outputs cleared because they held third-party article text)
 - `data/` — gitignored: raw API responses, derived artifacts, exports
 
 ## Licence

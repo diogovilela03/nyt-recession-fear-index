@@ -14,7 +14,7 @@ KEY_FIELDS = (
     "fred_key",
     "hf_token",
     "alphavantage_key",  # kept only to reproduce the Phase 0 probe (endpoint is premium)
-    "newsapi_key",  # kept only for legacy/original_notebook.ipynb
+    "newsapi_key",  # kept only to reproduce the Phase 0 NewsAPI probe
 )
 
 
